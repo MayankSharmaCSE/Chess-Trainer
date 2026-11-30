@@ -134,7 +134,22 @@ export interface AnalysisOut {
   inaccuracy_count: number;
   error: string | null;
   completed_at: string | null;
+  /** Bumped on every fresh run; stale responses carry an older version. */
+  version: number;
+  /** queued | loading_pgn | initializing | analyzing | saving | done | failed */
+  progress_stage: string;
+  progress_ply: number;
+  total_plies: number;
   moves: MoveAnalysis[];
+}
+
+/** Structured AI coach sections (LLM prose grounded in Stockfish evidence). */
+export interface CoachSections {
+  what_happened: string;
+  why: string;
+  opponent_next: string;
+  better_move: string;
+  lesson: string;
 }
 
 export interface MoveExplanation {
@@ -142,9 +157,53 @@ export interface MoveExplanation {
   played_san: string;
   classification: string | null;
   explanation: string;
-  source: string;
+  source: string; // llm | rules-v1
   best_san: string | null;
   pv_sans: string[] | null;
+  coach: CoachSections | null;
+  ai_available: boolean;
+  ai_error: string | null;
+}
+
+export interface SummarySections {
+  overall: string;
+  biggest_mistake_white: string;
+  biggest_mistake_black: string;
+  best_tactic: string;
+  critical_moment: string;
+  opening: string;
+  middlegame: string;
+  endgame: string;
+  lessons: string[];
+  improvements: string;
+}
+
+export interface MomentRef {
+  ply: number;
+  san: string;
+  cp_loss?: number;
+  classification?: string | null;
+}
+
+export interface SummaryHighlights {
+  white_worst: MomentRef | null;
+  black_worst: MomentRef | null;
+  critical: MomentRef | null;
+  best_tactic: MomentRef | null;
+  accuracy: { white: number | null; black: number | null };
+  acpl: { white: number | null; black: number | null };
+  phases: Record<string, { white_accuracy: number | null; black_accuracy: number | null; white_moves: number; black_moves: number }>;
+}
+
+/** AI post-game summary (named AiGameSummary: GameSummary is the library item). */
+export interface AiGameSummary {
+  game_id: number;
+  analysis_version: number;
+  source: string; // llm | rules-v1
+  ai_available: boolean;
+  ai_error: string | null;
+  sections: SummarySections;
+  highlights: SummaryHighlights;
 }
 
 export interface Drill {

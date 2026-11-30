@@ -21,6 +21,10 @@ interface BoardProps {
   showCoordinates?: boolean;
   /** Override the piece glyph size class (defaults to the landing board size). */
   pieceSize?: string;
+  /** View from White's or Black's side (defaults to white). */
+  orientation?: "white" | "black";
+  /** Tint of the last-move highlight (defaults to the landing yellow). */
+  lastMoveColor?: string;
 }
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
@@ -28,16 +32,19 @@ const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const GLYPH: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const NAME: Record<string, string> = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
 
-function center(sq: string) {
+function center(sq: string, orientation: "white" | "black" = "white") {
   const f = FILES.indexOf(sq[0]);
   const r = parseInt(sq[1], 10);
+  if (orientation === "black") return { x: 7 - f + 0.5, y: r - 1 + 0.5 };
   return { x: f + 0.5, y: 8 - r + 0.5 };
 }
 
-export default function Board({ fen, lastMove, arrows = [], interactive = false, hintSquare, onMove, label, showCoordinates = true, pieceSize = "text-[clamp(22px,5.4vw,46px)]" }: BoardProps) {
+export default function Board({ fen, lastMove, arrows = [], interactive = false, hintSquare, onMove, label, showCoordinates = true, pieceSize = "text-[clamp(22px,5.4vw,46px)]", orientation = "white", lastMoveColor = "#F2C94C" }: BoardProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const game = useMemo(() => new Chess(fen), [fen]);
   const rows = game.board();
+  // Display order: rank 8 -> 1 for White, flipped for Black (files flip too).
+  const order = orientation === "black" ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
   const targets = useMemo(() => {
     if (!selected) return [] as string[];
     return game.moves({ square: selected as Square, verbose: true }).map((m) => m.to as string);
@@ -60,8 +67,9 @@ export default function Board({ fen, lastMove, arrows = [], interactive = false,
     <div className="relative aspect-square w-full select-none overflow-hidden rounded-[6px] shadow-[0_1px_0_#c9d1db]">
       {!interactive && <span className="sr-only">{label}</span>}
       <div className="grid h-full w-full grid-cols-8 grid-rows-8" role={interactive ? "grid" : "img"} aria-label={interactive ? label : undefined} aria-hidden={interactive ? undefined : true}>
-        {rows.map((row, ri) =>
-          row.map((cell, fi) => {
+        {order.map((ri) =>
+          order.map((fi) => {
+            const cell = rows[ri][fi];
             const sq = `${FILES[fi]}${8 - ri}`;
             const dark = (ri + fi) % 2 === 1;
             const isLast = lastMove && (lastMove[0] === sq || lastMove[1] === sq);
@@ -80,7 +88,7 @@ export default function Board({ fen, lastMove, arrows = [], interactive = false,
                   interactive ? "cursor-pointer focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-[#13233A]" : "",
                 ].join(" ")}
               >
-                {isLast && <span className="absolute inset-0 bg-[#F2C94C]/45" />}
+                {isLast && <span className="absolute inset-0" style={{ backgroundColor: lastMoveColor, opacity: 0.45 }} />}
                 {isSel && <span className="absolute inset-0 bg-[#13233A]/25" />}
                 {hintSquare === sq && <span className="absolute inset-[6%] rounded-full border-[3px] border-[#1F7A4D]" />}
                 {isTarget && (
@@ -98,10 +106,10 @@ export default function Board({ fen, lastMove, arrows = [], interactive = false,
                     {GLYPH[cell.type]}{"\uFE0E"}
                   </span>
                 )}
-                {showCoordinates && fi === 0 && (
+                {showCoordinates && fi === order[0] && (
                   <span className={`absolute left-[4%] top-[3%] text-[10px] font-semibold ${dark ? "text-[#E9ECE4]" : "text-[#6E8175]"}`}>{8 - ri}</span>
                 )}
-                {showCoordinates && ri === 7 && (
+                {showCoordinates && ri === order[7] && (
                   <span className={`absolute bottom-[2%] right-[5%] text-[10px] font-semibold ${dark ? "text-[#E9ECE4]" : "text-[#6E8175]"}`}>{FILES[fi]}</span>
                 )}
               </Tag>
@@ -120,8 +128,8 @@ export default function Board({ fen, lastMove, arrows = [], interactive = false,
             ))}
           </defs>
           {arrows.map((a, i) => {
-            const s = center(a.from);
-            const e = center(a.to);
+            const s = center(a.from, orientation);
+            const e = center(a.to, orientation);
             const len = Math.hypot(e.x - s.x, e.y - s.y);
             const k = (len - 0.32) / len;
             return (

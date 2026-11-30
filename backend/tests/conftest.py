@@ -14,6 +14,9 @@ _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp.name}"
 os.environ["JWT_SECRET"] = "test-secret-for-pytest-only"
+# Hermetic tests: never let a developer's real .env key trigger paid LLM
+# calls. Tests that exercise the provider monkeypatch coaching.LLM_API_KEY.
+os.environ["LLM_API_KEY"] = ""
 
 from app.db.base import init_db  # noqa: E402
 from app.main import app  # noqa: E402

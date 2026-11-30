@@ -28,6 +28,17 @@ def get_db():
 # alters existing tables, and data.db is gitignored, so every existing dev DB
 # would otherwise 500 with "no such column". Additive + idempotent only.
 ADDITIVE_COLUMNS: dict[str, list[str]] = {
+    "game_analyses": [
+        "version",
+        "progress_stage",
+        "progress_ply",
+        "total_plies",
+    ],
+    "move_explanations": [
+        "context_hash",
+        "prompt_version",
+        "coach",
+    ],
     "training_drills": [
         "acceptable_ucis",
         "coaching_hint",

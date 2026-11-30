@@ -118,8 +118,10 @@ def test_explanation_endpoint(client: TestClient):
     assert ok.status_code == 200
     assert "no blunder" in ok.json()["explanation"].lower()
 
-    # Opponent move: 404. Unknown ply: 404. No-auth: 401.
-    assert client.get(f"/api/games/{gid}/moves/4/explanation", headers=_auth(token)).status_code == 404
+    # Game Review explains both sides: opponent move now 200. Unknown ply: 404. No-auth: 401.
+    opp = client.get(f"/api/games/{gid}/moves/4/explanation", headers=_auth(token))
+    assert opp.status_code == 200, opp.text
+    assert opp.json()["ply"] == 4
     assert client.get(f"/api/games/{gid}/moves/99/explanation", headers=_auth(token)).status_code == 404
     assert client.get(f"/api/games/{gid}/moves/3/explanation").status_code == 401
 

@@ -11,7 +11,6 @@ import math
 import os
 import random
 import re
-import shutil
 import subprocess
 import time
 from typing import Any
@@ -21,6 +20,7 @@ import chess.pgn
 
 from app.core.config import ANALYSIS_MAX_DEPTH, STOCKFISH_PATH
 from app.services.engine_slots import slots
+from app.services.stockfish import resolve_binary
 
 logger = logging.getLogger(__name__)
 
@@ -31,42 +31,14 @@ INACCURACY_MIN = 50
 
 
 def resolve_stockfish_path(configured_path: str = STOCKFISH_PATH) -> str:
-    """Resolve the Stockfish executable path, checking common locations if missing."""
-    if configured_path and os.path.isfile(configured_path):
-        return configured_path
+    """Locate the Stockfish executable via the central resolver.
 
-    # Try path normalized
-    norm = os.path.normpath(configured_path)
-    if os.path.isfile(norm):
-        return norm
-
-    # Common fallback paths in project workspace
-    candidates = [
-        os.path.join(
-            os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
-            "stockfish",
-            "stockfish",
-            "stockfish-windows-x86-64-universal.exe",
-        ),
-        os.path.join(
-            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-            "stockfish",
-            "stockfish",
-            "stockfish-windows-x86-64-universal.exe",
-        ),
-        r"C:\Users\Babat\Desktop\Chess-Trainer 2\stockfish\stockfish\stockfish-windows-x86-64-universal.exe",
-        "stockfish",
-    ]
-
-    for candidate in candidates:
-        if os.path.isfile(candidate):
-            return candidate
-
-    found = shutil.which("stockfish")
-    if found:
-        return found
-
-    return configured_path
+    Machine-specific locations belong in backend/.env (STOCKFISH_PATH, an
+    absolute path on Windows), not in code -- see app.services.stockfish.
+    Returns the configured value unchanged when nothing is found, preserving
+    the previous behaviour for callers that surface their own errors.
+    """
+    return resolve_binary(configured_path) or configured_path
 
 
 class StockfishUCIProcess:

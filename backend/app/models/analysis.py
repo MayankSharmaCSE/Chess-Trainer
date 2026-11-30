@@ -28,6 +28,14 @@ class GameAnalysis(Base):
     blunder_count: Mapped[int] = mapped_column(Integer, default=0)
     mistake_count: Mapped[int] = mapped_column(Integer, default=0)
     inaccuracy_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Bumped on every fresh run so caches (explanations, AI summary) and the
+    # frontend can tell which analysis version a result belongs to.
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    # Live progress for the review UI: queued | loading_pgn | initializing |
+    # analyzing | saving | done | failed, plus "move X of Y" counters.
+    progress_stage: Mapped[str] = mapped_column(String(16), default="queued")
+    progress_ply: Mapped[int] = mapped_column(Integer, default=0)
+    total_plies: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -80,4 +88,28 @@ class MoveExplanation(Base):
     ply: Mapped[int] = mapped_column(Integer)
     explanation: Mapped[str] = mapped_column(Text)
     source: Mapped[str] = mapped_column(String(16), default="rules-v1")
+    # SHA-256 of the full engine context + prompt version: a cached explanation
+    # is only served while every input it was generated from is unchanged.
+    context_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prompt_version: Mapped[int] = mapped_column(Integer, default=1)
+    # Structured coach sections (what went wrong / better move / lesson / ...).
+    coach: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class GameSummary(Base):
+    """Cached AI game summary, keyed to one analysis version of a game."""
+
+    __tablename__ = "game_summaries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    game_id: Mapped[int] = mapped_column(
+        ForeignKey("games.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    analysis_version: Mapped[int] = mapped_column(Integer, default=1)
+    source: Mapped[str] = mapped_column(String(16), default="rules-v1")
+    sections: Mapped[dict] = mapped_column(JSON)
+    # Server-computed highlights (worst moves, critical moment) — never LLM-generated.
+    highlights: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

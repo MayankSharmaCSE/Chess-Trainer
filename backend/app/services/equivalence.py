@@ -14,6 +14,7 @@ import chess
 import chess.engine
 
 from app.core.config import STOCKFISH_PATH
+from app.services import stockfish
 from app.services.engine import mover_value
 from app.services.engine_slots import slots
 
@@ -39,7 +40,7 @@ def compute_acceptable(
         return [best_uci]
 
     with slots.slot():  # ~250 MB process; see engine_slots
-        engine = chess.engine.SimpleEngine.popen_uci(engine_path)
+        engine = stockfish.popen_engine(engine_path)
         try:
             mover_is_white = board.turn == chess.WHITE
             # Fast path: use MultiPV once, then score only candidates near the top.
