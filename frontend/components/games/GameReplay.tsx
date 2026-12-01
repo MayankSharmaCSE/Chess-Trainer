@@ -7,9 +7,9 @@ import Board from "@/components/landing/Board";
 import { api, platformLabel, resultLabel, type AnalysisOut, type GameDetail, type MoveExplanation, ApiError } from "@/lib/bff";
 
 const KIND_STYLE: Record<string, string> = {
-  BLUNDER: "bg-[#FBE4E2] text-[#9E2A21] ring-[#C8372D]/40",
-  MISTAKE: "bg-[#FCEBD9] text-[#8A4A0E] ring-[#D9822B]/40",
-  INACCURACY: "bg-[#F6F0D2] text-[#6B5A0A] ring-[#B59A1E]/40",
+  BLUNDER: "bg-rose-500/15 text-rose-300 ring-[#C8372D]/40",
+  MISTAKE: "bg-amber-500/15 text-amber-300 ring-[#D9822B]/40",
+  INACCURACY: "bg-yellow-400/15 text-yellow-300 ring-[#B59A1E]/40",
 };
 
 function fmtEval(cp: number | null, mate: number | null) {
@@ -39,15 +39,15 @@ function ExplanationInner({ gameId, ply }: { gameId: string; ply: number }) {
   }, [gameId, ply]);
 
   if (state === "loading") {
-    return <p className="mt-2 text-sm text-[#56657A]" aria-live="polite">Explaining this move...</p>;
+    return <p className="mt-2 text-sm text-slate-400" aria-live="polite">Explaining this move...</p>;
   }
   if (state === "error" || !text) {
-    return <p className="mt-2 text-sm text-[#56657A]">Could not load the explanation for this move.</p>;
+    return <p className="mt-2 text-sm text-slate-400">Could not load the explanation for this move.</p>;
   }
   return (
-    <div className="mt-2 rounded-[8px] border border-[#D5DCE4] bg-white p-2.5">
+    <div className="mt-2 rounded-[8px] border border-slate-700 bg-[#111A2E] p-2.5">
       <p className="text-sm leading-relaxed">{text.explanation}</p>
-      <p className="mt-1 text-[11px] text-[#8593A6]">Grounded in Stockfish eval + best line · {text.source}</p>
+      <p className="mt-1 text-[11px] text-slate-500">Grounded in Stockfish eval + best line · {text.source}</p>
     </div>
   );
 }
@@ -136,18 +136,18 @@ export default function GameReplay({ id }: { id: string }) {
 
   if (error) {
     return (
-      <p role="alert" className="text-sm font-medium text-[#9E2A21]">
+      <p role="alert" className="text-sm font-medium text-rose-300">
         {error}{" "}
         <Link href="/games" className="underline underline-offset-2">Back to library</Link>
       </p>
     );
   }
   if (!game) {
-    return <p className="text-[#56657A]" aria-live="polite">Loading game...</p>;
+    return <p className="text-slate-400" aria-live="polite">Loading game...</p>;
   }
   if (!replay) {
     return (
-      <div className="rounded-[12px] border border-[#D5DCE4] bg-white p-5">
+      <div className="rounded-[12px] border border-slate-700 bg-[#111A2E] p-5">
         <p className="font-semibold">Could not parse this game&apos;s PGN.</p>
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-semibold">Raw PGN</summary>
@@ -181,8 +181,8 @@ export default function GameReplay({ id }: { id: string }) {
 
   return (
     <div className="grid gap-6">
-      <div className="rounded-[18px] border border-[#D5DCE4] bg-white p-5">
-        <p className="text-sm text-[#56657A]">
+      <div className="rounded-[18px] border border-slate-700 bg-[#111A2E] p-5">
+        <p className="text-sm text-slate-400">
           {platformLabel(game.platform)}
           {game.played_at ? ` · ${new Date(game.played_at).toLocaleString()}` : ""}
           {game.time_control ? ` · ${game.time_control}` : ""}
@@ -192,20 +192,20 @@ export default function GameReplay({ id }: { id: string }) {
           {game.white_username ?? "? "}{rating(game.white_rating)} vs {game.black_username ?? "?"}
           {rating(game.black_rating)}
         </p>
-        <p className="mt-1 text-sm text-[#56657A]">
+        <p className="mt-1 text-sm text-slate-400">
           You played {game.user_color ?? "?"} · result:{" "}
-          <span className="font-bold text-[#13233A]">{resultLabel(game.user_result)}</span>
+          <span className="font-bold text-slate-100">{resultLabel(game.user_result)}</span>
           {game.opening_name ? ` · ${game.opening_name}` : ""}
         </p>
       </div>
 
-      <div className="rounded-[18px] border border-[#D5DCE4] bg-white p-5" aria-live="polite">
+      <div className="rounded-[18px] border border-slate-700 bg-[#111A2E] p-5" aria-live="polite">
         {analysisState === "loading" && (
-          <p className="text-sm text-[#56657A]">Checking analysis status...</p>
+          <p className="text-sm text-slate-400">Checking analysis status...</p>
         )}
         {analysisState === "unanalyzed" && (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-[#56657A]">
+            <p className="text-sm text-slate-400">
               No engine analysis yet. Stockfish checks every move at depth 15 (about 30s for a
               full game, runs in the background).
             </p>
@@ -213,7 +213,7 @@ export default function GameReplay({ id }: { id: string }) {
               type="button"
               disabled={analyzing}
               onClick={startAnalysis}
-              className="rounded-[10px] bg-[#13233A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A] disabled:opacity-60"
+              className="rounded-[10px] bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-60"
             >
               {analyzing ? "Starting..." : "Analyze with Stockfish"}
             </button>
@@ -222,7 +222,7 @@ export default function GameReplay({ id }: { id: string }) {
         {analysisState === "ready" && analysis?.status === "pending" && (
           <p className="text-sm font-medium">
             Analyzing with Stockfish... this page updates automatically.{" "}
-            <span className="font-normal text-[#56657A]">
+            <span className="font-normal text-slate-400">
               Games are analyzed one at a time, so if others are queued this can take a few minutes. You can leave this page.
             </span>
           </p>
@@ -238,7 +238,7 @@ export default function GameReplay({ id }: { id: string }) {
               type="button"
               disabled={analyzing}
               onClick={startAnalysis}
-              className="rounded-[10px] border border-[#D5DCE4] px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] disabled:opacity-60"
+              className="rounded-[10px] border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 disabled:opacity-60"
             >
               Re-analyze
             </button>
@@ -246,31 +246,31 @@ export default function GameReplay({ id }: { id: string }) {
         )}
         {analysisState === "ready" && analysis?.status === "failed" && (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm font-medium text-[#9E2A21]" role="alert">
+            <p className="text-sm font-medium text-rose-300" role="alert">
               Analysis failed: {analysis.error ?? "unknown error."}
             </p>
             <button
               type="button"
               disabled={analyzing}
               onClick={startAnalysis}
-              className="rounded-[10px] border border-[#D5DCE4] px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A] disabled:opacity-60"
+              className="rounded-[10px] border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 disabled:opacity-60"
             >
               Retry
             </button>
           </div>
         )}
         {analysisState === "failed" && (
-          <p className="text-sm text-[#56657A]">
+          <p className="text-sm text-slate-400">
             Could not load analysis status. Reload the page to retry.
           </p>
         )}
         {analysisMsg && (
-          <p className="mt-2 text-sm font-medium text-[#9E2A21]" role="alert">{analysisMsg}</p>
+          <p className="mt-2 text-sm font-medium text-rose-300" role="alert">{analysisMsg}</p>
         )}
       </div>
 
       <div
-        className="grid gap-6 rounded-[18px] border border-[#D5DCE4] bg-white p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+        className="grid gap-6 rounded-[18px] border border-slate-700 bg-[#111A2E] p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
         onKeyDown={(e) => {
           if (e.key === "ArrowRight") setPly((p) => Math.min(total, p + 1));
           if (e.key === "ArrowLeft") setPly((p) => Math.max(0, p - 1));
@@ -283,10 +283,10 @@ export default function GameReplay({ id }: { id: string }) {
             label={clamped === 0 ? "Starting position." : `Position after ${replay.sans[clamped - 1]}.`}
           />
           <div className="mt-3 flex items-center justify-between gap-3">
-            <p className="text-sm text-[#56657A]">
+            <p className="text-sm text-slate-400">
               Move {Math.ceil(clamped / 2)} of {Math.ceil(total / 2)}
               {curEval != null && (
-                <> · Eval <span className="font-mono font-semibold text-[#13233A]">{curEval}</span></>
+                <> · Eval <span className="font-mono font-semibold text-slate-100">{curEval}</span></>
               )}
             </p>
             <div className="flex gap-1" aria-label="Replay controls">
@@ -301,7 +301,7 @@ export default function GameReplay({ id }: { id: string }) {
                   type="button"
                   aria-label={b.l}
                   onClick={() => setPly(Math.max(0, Math.min(total, b.p)))}
-                  className="grid h-9 w-9 place-items-center rounded-[8px] border border-[#D5DCE4] text-[13px] text-[#13233A] hover:bg-[#EEF1F4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+                  className="grid h-9 w-9 place-items-center rounded-[8px] border border-slate-700 text-[13px] text-slate-100 hover:bg-slate-800/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
                 >
                   {b.i}
                 </button>
@@ -311,13 +311,13 @@ export default function GameReplay({ id }: { id: string }) {
         </div>
         <div className="min-w-0">
           {sel?.classification && (
-            <div className="mb-2 rounded-[12px] bg-[#F2F4F6] p-3" aria-live="polite">
+            <div className="mb-2 rounded-[12px] bg-[#0B1120] p-3" aria-live="polite">
               <p>
                 <span className={`mr-2 rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide ring-1 ${KIND_STYLE[sel.classification]}`}>
                   {sel.classification}
                 </span>
                 <span className="font-mono font-semibold">{sel.played_san}</span>{" "}
-                <span className="font-mono text-[#56657A]">
+                <span className="font-mono text-slate-400">
                   {fmtEval(sel.eval_before_cp, sel.mate_before)} → {fmtEval(sel.eval_after_cp, sel.mate_after)}
                 </span>
               </p>
@@ -325,7 +325,7 @@ export default function GameReplay({ id }: { id: string }) {
                 <p className="mt-1 text-sm">
                   Better: <span className="font-mono font-semibold">{sel.best_san}</span>
                   {sel.pv_sans && sel.pv_sans.length > 1 && (
-                    <span className="text-[#56657A]"> ({sel.pv_sans.join(" ")})</span>
+                    <span className="text-slate-400"> ({sel.pv_sans.join(" ")})</span>
                   )}
                 </p>
               )}
@@ -335,7 +335,7 @@ export default function GameReplay({ id }: { id: string }) {
         <ol className="grid content-start grid-cols-[2.2rem_1fr_1fr] gap-x-1 gap-y-1 font-mono text-[14px]" aria-label="Moves">
           {pairs.map((row) => (
             <li key={row.n} className="contents">
-              <span className="py-1.5 text-[#8593A6]">{row.n}.</span>
+              <span className="py-1.5 text-slate-500">{row.n}.</span>
               {[row.w, row.b].map((p, k) => {
                 if (!p) return <span key={k} />;
                 const active = clamped === p;
@@ -346,7 +346,7 @@ export default function GameReplay({ id }: { id: string }) {
                     type="button"
                     onClick={() => setPly(p)}
                     aria-current={active ? "step" : undefined}
-                    className={`flex items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] ${active ? "bg-[#13233A] text-white" : "text-[#13233A] hover:bg-[#EEF1F4]"}`}
+                    className={`flex items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 ${active ? "bg-slate-700 text-white" : "text-slate-100 hover:bg-slate-800/60"}`}
                   >
                     <span>{replay.sans[p - 1]}</span>
                     {cls && (
@@ -363,8 +363,8 @@ export default function GameReplay({ id }: { id: string }) {
         </div>
       </div>
 
-      <p className="text-sm text-[#56657A]">
-        <Link href="/games" className="font-semibold text-[#13233A] underline underline-offset-2">
+      <p className="text-sm text-slate-400">
+        <Link href="/games" className="font-semibold text-slate-100 underline underline-offset-2">
           Back to library
         </Link>
       </p>

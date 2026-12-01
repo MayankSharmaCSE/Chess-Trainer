@@ -5,9 +5,9 @@ import Link from "next/link";
 import { api, platformLabel, resultLabel, type GameSummary, ApiError } from "@/lib/bff";
 
 const RESULT_STYLE: Record<string, string> = {
-  win: "bg-[#E3F2E9] text-[#1F7A4D] ring-[#1F7A4D]/40",
-  loss: "bg-[#FBE4E2] text-[#9E2A21] ring-[#C8372D]/40",
-  draw: "bg-[#EEF1F4] text-[#56657A] ring-[#8593A6]/40",
+  win: "bg-emerald-500/15 text-emerald-400 ring-[#1F7A4D]/40",
+  loss: "bg-rose-500/15 text-rose-300 ring-[#C8372D]/40",
+  draw: "bg-slate-800/60 text-slate-400 ring-slate-500/40",
 };
 
 export default function GamesClient() {
@@ -30,12 +30,12 @@ export default function GamesClient() {
   }, []);
 
   if (state === "loading") {
-    return <p className="text-[#56657A]" aria-live="polite">Loading your games...</p>;
+    return <p className="text-slate-400" aria-live="polite">Loading your games...</p>;
   }
 
   if (state === "error") {
     return (
-      <p role="alert" className="text-sm font-medium text-[#9E2A21]">
+      <p role="alert" className="text-sm font-medium text-rose-300">
         {error}{" "}
         <button type="button" onClick={() => window.location.reload()} className="underline underline-offset-2">
           Retry
@@ -46,10 +46,10 @@ export default function GamesClient() {
 
   if (games.length === 0) {
     return (
-      <div className="rounded-[12px] border border-[#D5DCE4] bg-white p-5">
+      <div className="rounded-[12px] border border-slate-700 bg-[#111A2E] p-5">
         <p className="font-semibold">No games found</p>
-        <p className="mt-1 text-sm text-[#56657A]">
-          <Link href="/connect" className="font-semibold text-[#13233A] underline underline-offset-2">
+        <p className="mt-1 text-sm text-slate-400">
+          <Link href="/connect" className="font-semibold text-slate-100 underline underline-offset-2">
             Connect an account
           </Link>{" "}
           and sync your games first.
@@ -60,7 +60,7 @@ export default function GamesClient() {
 
   return (
     <>
-      <p className="mb-4 text-sm text-[#56657A]">
+      <p className="mb-4 text-sm text-slate-400">
         Showing {games.length} of {total} synchronized games.
       </p>
       <ul className="grid gap-3">
@@ -68,16 +68,16 @@ export default function GamesClient() {
           <li key={g.id}>
             <Link
               href={`/games/${g.id}`}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#D5DCE4] bg-white p-4 hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-slate-700 bg-[#111A2E] p-4 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
             >
               <div className="min-w-0">
                 <p className="truncate font-semibold">
                   vs {g.opponent ?? "Unknown opponent"}
-                  <span className="ml-2 font-normal text-[#56657A]">
+                  <span className="ml-2 font-normal text-slate-400">
                     ({g.user_color === "white" ? "White" : g.user_color === "black" ? "Black" : "?"})
                   </span>
                 </p>
-                <p className="mt-0.5 text-sm text-[#56657A]">
+                <p className="mt-0.5 text-sm text-slate-400">
                   {g.played_at ? new Date(g.played_at).toLocaleDateString() : "Unknown date"}
                   {" · "}{platformLabel(g.platform)}
                   {g.time_control ? ` · ${g.time_control}` : ""}

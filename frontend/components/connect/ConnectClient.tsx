@@ -78,10 +78,10 @@ export default function ConnectClient() {
     <div className="grid gap-6">
       <form
         onSubmit={connect}
-        className="rounded-[18px] border border-[#D5DCE4] bg-white p-5 sm:p-6"
+        className="rounded-[18px] border border-slate-700 bg-[#111A2E] p-5 sm:p-6"
       >
         <h2 className="font-semibold">Connect a platform account</h2>
-        <p className="mt-1 text-sm text-[#56657A]">
+        <p className="mt-1 text-sm text-slate-400">
           Only your public username is needed — never your Chess.com or Lichess password.
         </p>
         <div className="mt-4 flex gap-2" role="radiogroup" aria-label="Platform">
@@ -92,10 +92,10 @@ export default function ConnectClient() {
               role="radio"
               aria-checked={platform === p}
               onClick={() => setPlatform(p)}
-              className={`rounded-[10px] border px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] ${
+              className={`rounded-[10px] border px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 ${
                 platform === p
-                  ? "border-[#13233A] bg-[#13233A] text-white"
-                  : "border-[#D5DCE4] text-[#13233A] hover:border-[#13233A]"
+                  ? "border-slate-500 bg-slate-700 text-white"
+                  : "border-slate-700 text-slate-100 hover:border-slate-500"
               }`}
             >
               {platformLabel(p)}
@@ -112,39 +112,39 @@ export default function ConnectClient() {
             onChange={(e) => setUsername(e.target.value)}
             placeholder={`${platformLabel(platform)} username`}
             autoComplete="username"
-            className="w-full rounded-[10px] border border-[#D5DCE4] bg-white px-3.5 py-2.5 text-[15px] placeholder:text-[#8593A6] hover:border-[#8593A6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+            className="w-full rounded-[10px] border border-slate-700 bg-[#111A2E] px-3.5 py-2.5 text-[15px] placeholder:text-slate-500 hover:border-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
           />
           <button
             type="submit"
             disabled={connecting}
-            className="shrink-0 rounded-[10px] bg-[#13233A] px-5 py-2.5 text-[15px] font-semibold text-white hover:bg-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A] disabled:opacity-60"
+            className="shrink-0 rounded-[10px] bg-emerald-500 px-5 py-2.5 text-[15px] font-bold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-60"
           >
             {connecting ? "Checking..." : "Connect"}
           </button>
         </div>
       </form>
 
-      <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm font-medium text-[#3B4B62]">
+      <p role="status" aria-live="polite" className="min-h-[1.25rem] text-sm font-medium text-slate-300">
         {status}
       </p>
 
       {accounts.length === 0 ? (
-        <div className="rounded-[12px] border border-[#D5DCE4] bg-white p-5">
+        <div className="rounded-[12px] border border-slate-700 bg-[#111A2E] p-5">
           <p className="font-semibold">No accounts connected</p>
-          <p className="mt-1 text-sm text-[#56657A]">
+          <p className="mt-1 text-sm text-slate-400">
             Connect your Chess.com or Lichess username above to start syncing games.
           </p>
         </div>
       ) : (
         <ul className="grid gap-4">
           {accounts.map((a) => (
-            <li key={a.id} className="rounded-[12px] border border-[#D5DCE4] bg-white p-5">
+            <li key={a.id} className="rounded-[12px] border border-slate-700 bg-[#111A2E] p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="font-semibold">
-                    {a.username} <span className="font-normal text-[#56657A]">· {platformLabel(a.platform)}</span>
+                    {a.username} <span className="font-normal text-slate-400">· {platformLabel(a.platform)}</span>
                   </p>
-                  <p className="mt-0.5 text-sm text-[#56657A]">
+                  <p className="mt-0.5 text-sm text-slate-400">
                     {a.game_count} games saved
                     {a.last_synced_at ? ` · last synced ${new Date(a.last_synced_at).toLocaleString()}` : " · never synced"}
                   </p>
@@ -154,20 +154,20 @@ export default function ConnectClient() {
                     type="button"
                     disabled={syncingId !== null}
                     onClick={() => sync(a.id)}
-                    className="rounded-[10px] bg-[#13233A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A] disabled:opacity-60"
+                    className="rounded-[10px] bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-60"
                   >
                     {syncingId === a.id ? "Syncing games..." : "Sync now"}
                   </button>
                   <Link
                     href="/games"
-                    className="rounded-[10px] border border-[#D5DCE4] px-4 py-2 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+                    className="rounded-[10px] border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
                   >
                     View games
                   </Link>
                   <button
                     type="button"
                     onClick={() => disconnect(a.id)}
-                    className="rounded-[10px] px-3 py-2 text-sm font-semibold text-[#56657A] hover:text-[#9E2A21] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+                    className="rounded-[10px] px-3 py-2 text-sm font-semibold text-slate-400 hover:text-rose-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
                   >
                     Disconnect
                   </button>
