@@ -186,7 +186,7 @@ export default function DashboardBackground() {
     <>
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         {allFailed ? (
-          <div className="absolute inset-0 bg-[linear-gradient(160deg,#DCE4EC_0%,#C9D6E2_38%,#B9C9D6_62%,#CBD8D2_100%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(160deg,#0B1120_0%,#111A2E_38%,#0F172A_62%,#0D1A14_100%)]" />
         ) : (
           VIDEOS.map((src, i) =>
             failed[i] ? null : (
@@ -215,9 +215,9 @@ export default function DashboardBackground() {
           )
         )}
         {/* Readability veil: stronger at the header/footer, lighter mid-page. */}
-        <div className="absolute inset-0 z-[2] bg-gradient-to-b from-[#F2F4F6]/70 via-[#F2F4F6]/30 to-[#F2F4F6]/65" />
+        <div className="absolute inset-0 z-[2] bg-gradient-to-b from-[#0B1120]/85 via-[#0B1120]/60 to-[#0B1120]/85" />
         {/* Soft vignette to seat the content column. */}
-        <div className="absolute inset-0 z-[2] bg-[radial-gradient(120%_90%_at_50%_40%,transparent_60%,rgba(19,35,58,0.10)_100%)]" />
+        <div className="absolute inset-0 z-[2] bg-[radial-gradient(120%_90%_at_50%_40%,transparent_60%,rgba(0,0,0,0.10)_100%)]" />
       </div>
 
       {!allFailed && (
@@ -226,7 +226,7 @@ export default function DashboardBackground() {
           onClick={toggle}
           aria-pressed={motionOn}
           title={motionOn ? "Pause background animation" : "Play background animation"}
-          className="fixed bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-full border border-[#13233A]/15 bg-white/85 px-3.5 py-2 text-xs font-semibold text-[#13233A] shadow-[0_6px_24px_rgba(19,35,58,0.18)] backdrop-blur-md transition hover:border-[#13233A]/40 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A]"
+          className="fixed bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-full border border-slate-500/15 bg-[#111A2E]/85 px-3.5 py-2 text-xs font-semibold text-slate-100 shadow-[0_6px_24px_rgba(0,0,0,0.18)] backdrop-blur-md transition hover:border-slate-500/40 hover:bg-[#111A2E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-300"
         >
           <span
             className={`h-1.5 w-1.5 rounded-full ${motionOn ? "bg-emerald-500 animate-pulse" : "bg-[#8B97A8]"}`}

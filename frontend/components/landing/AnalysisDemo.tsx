@@ -6,9 +6,9 @@ import Board, { BoardArrow } from "./Board";
 import { DEMO_GAME, DEMO_MISTAKES, DemoMistake, MistakeKind } from "./data";
 
 const KIND_STYLE: Record<MistakeKind, string> = {
-  BLUNDER: "bg-[#FBE4E2] text-[#9E2A21] ring-[#C8372D]/40",
-  MISTAKE: "bg-[#FCEBD9] text-[#8A4A0E] ring-[#D9822B]/40",
-  INACCURACY: "bg-[#F6F0D2] text-[#6B5A0A] ring-[#B59A1E]/40",
+  BLUNDER: "bg-rose-500/15 text-rose-300 ring-[#C8372D]/40",
+  MISTAKE: "bg-amber-500/15 text-amber-300 ring-[#D9822B]/40",
+  INACCURACY: "bg-yellow-400/15 text-yellow-300 ring-[#B59A1E]/40",
 };
 const RED = "#C8372D";
 const GREEN = "#1F7A4D";
@@ -131,7 +131,7 @@ export default function AnalysisDemo() {
 
   return (
     <div
-      className="grid gap-6 rounded-[18px] border border-[#D5DCE4] bg-white p-4 sm:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-8"
+      className="grid gap-6 rounded-[18px] border border-slate-700 bg-[#111A2E] p-4 sm:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-8"
       onKeyDown={(e) => {
         if (drill) return;
         if (e.key === "ArrowRight") { e.preventDefault(); goTo((focus ? focus.ply : ply) + 1); }
@@ -142,7 +142,7 @@ export default function AnalysisDemo() {
       <div>
         <div className="flex gap-3">
           <div
-            className="relative w-4 shrink-0 overflow-hidden rounded-[4px] bg-[#1B2B42] ring-1 ring-[#13233A]/30"
+            className="relative w-4 shrink-0 overflow-hidden rounded-[4px] bg-[#1B2B42] ring-1 ring-slate-300/30"
             role="meter"
             aria-label="Engine evaluation"
             aria-valuemin={0}
@@ -150,15 +150,15 @@ export default function AnalysisDemo() {
             aria-valuenow={Math.round(whitePct)}
             aria-valuetext={`Evaluation ${focus ? focus.evalBefore : formatEval(evalValue)} for White`}
           >
-            <div className="absolute inset-x-0 bottom-0 bg-[#F4F6F2] transition-[height] duration-500 motion-reduce:transition-none" style={{ height: `${whitePct}%` }} />
+            <div className="absolute inset-x-0 bottom-0 bg-slate-800/50 transition-[height] duration-500 motion-reduce:transition-none" style={{ height: `${whitePct}%` }} />
           </div>
           <div className="min-w-0 flex-1">
             <Board fen={fen} lastMove={lastMove} arrows={arrows} interactive={drill && !solved} hintSquare={drill && hint && !solved ? focus?.best.from : null} onMove={handleDrillMove} label={boardLabel} />
           </div>
         </div>
         <div className="mt-3 flex items-center justify-between gap-3 pl-7">
-          <p className="text-sm text-[#56657A]">
-            Eval <span className="font-mono font-semibold text-[#13233A]">{focus ? focus.evalBefore : formatEval(evalValue)}</span>
+          <p className="text-sm text-slate-400">
+            Eval <span className="font-mono font-semibold text-slate-100">{focus ? focus.evalBefore : formatEval(evalValue)}</span>
             {focus && <span> before the move</span>}
           </p>
           <div className="flex gap-1" aria-label="Replay controls">
@@ -174,7 +174,7 @@ export default function AnalysisDemo() {
                 aria-label={b.l}
                 disabled={drill}
                 onClick={() => goTo(b.p)}
-                className="grid h-9 w-9 place-items-center rounded-[8px] border border-[#D5DCE4] text-[13px] text-[#13233A] hover:bg-[#EEF1F4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] disabled:opacity-40"
+                className="grid h-9 w-9 place-items-center rounded-[8px] border border-slate-700 text-[13px] text-slate-100 hover:bg-slate-800/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 disabled:opacity-40"
               >
                 {b.i}
               </button>
@@ -186,8 +186,8 @@ export default function AnalysisDemo() {
       {/* Analysis column */}
       <div className="flex min-w-0 flex-col gap-4">
         <div>
-          <p className="text-sm text-[#56657A]">{DEMO_GAME.title}</p>
-          <p className="mt-0.5 text-[15px] font-semibold text-[#13233A]">
+          <p className="text-sm text-slate-400">{DEMO_GAME.title}</p>
+          <p className="mt-0.5 text-[15px] font-semibold text-slate-100">
             {DEMO_GAME.white} vs {DEMO_GAME.black}, {DEMO_GAME.result}
           </p>
         </div>
@@ -195,7 +195,7 @@ export default function AnalysisDemo() {
         <ol className="grid grid-cols-[2.2rem_1fr_1fr] gap-x-1 gap-y-1 font-mono text-[14px]" aria-label="Moves">
           {pairs.map((row) => (
             <li key={row.n} className="contents">
-              <span className="py-1.5 text-[#8593A6]">{row.n}.</span>
+              <span className="py-1.5 text-slate-500">{row.n}.</span>
               {[row.w, row.b].map((p, k) => {
                 if (!p) return <span key={k} />;
                 const m = DEMO_MISTAKES.find((x) => x.ply === p);
@@ -207,7 +207,7 @@ export default function AnalysisDemo() {
                     disabled={drill}
                     onClick={() => (m ? openMistake(m) : goTo(p))}
                     aria-current={active ? "step" : undefined}
-                    className={`flex items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] ${active ? "bg-[#13233A] text-white" : "text-[#13233A] hover:bg-[#EEF1F4]"}`}
+                    className={`flex items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 ${active ? "bg-slate-700 text-white" : "text-slate-100 hover:bg-slate-800/60"}`}
                   >
                     <span>{DEMO_GAME.sans[p - 1]}{m ? m.symbol : ""}</span>
                     {m && (
@@ -220,61 +220,61 @@ export default function AnalysisDemo() {
           ))}
         </ol>
 
-        <div className="rounded-[12px] bg-[#F2F4F6] p-4" aria-live="polite">
+        <div className="rounded-[12px] bg-[#0B1120] p-4" aria-live="polite">
           {!focus ? (
             <>
-              <p className="font-semibold text-[#13233A]">
+              <p className="font-semibold text-slate-100">
                 {DEMO_MISTAKES.length} moves flagged in this game: {counts.BLUNDER} blunders, {counts.MISTAKE} mistake, {counts.INACCURACY} inaccuracy.
               </p>
-              <p className="mt-1 text-sm text-[#56657A]">Select a flagged move to see what went wrong and what Stockfish would have played.</p>
+              <p className="mt-1 text-sm text-slate-400">Select a flagged move to see what went wrong and what Stockfish would have played.</p>
             </>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide ring-1 ${KIND_STYLE[focus.kind]}`}>{focus.kind}</span>
-                <span className="font-mono font-semibold text-[#13233A]">{focus.label}{focus.symbol}</span>
-                <span className="font-mono text-sm text-[#56657A]">{focus.evalBefore} → {focus.evalAfter}</span>
+                <span className="font-mono font-semibold text-slate-100">{focus.label}{focus.symbol}</span>
+                <span className="font-mono text-sm text-slate-400">{focus.evalBefore} → {focus.evalAfter}</span>
               </div>
 
               {!drill ? (
                 <>
-                  <p className="mt-3 text-[15px] leading-relaxed text-[#13233A]">{focus.explanation}</p>
-                  <p className="mt-3 text-sm text-[#13233A]">
+                  <p className="mt-3 text-[15px] leading-relaxed text-slate-100">{focus.explanation}</p>
+                  <p className="mt-3 text-sm text-slate-100">
                     <span className="mr-1.5 inline-block h-2 w-4 translate-y-[-1px] rounded-full bg-[#1F7A4D]" aria-hidden="true" />
                     Better: <span className="font-mono font-semibold">{focus.best.san}</span>
                     <span className="ml-3 mr-1.5 inline-block h-2 w-4 translate-y-[-1px] rounded-full bg-[#C8372D]" aria-hidden="true" />
                     Played: <span className="font-mono font-semibold">{DEMO_GAME.sans[focus.ply - 1]}</span>
                   </p>
-                  <p className="mt-2 text-xs text-[#8593A6]">Based on move {Math.ceil(focus.ply / 2)} of this game, {DEMO_GAME.engine}.</p>
+                  <p className="mt-2 text-xs text-slate-500">Based on move {Math.ceil(focus.ply / 2)} of this game, {DEMO_GAME.engine}.</p>
                   <button
                     type="button"
                     onClick={() => { touched.current = true; setDrill(true); setFeedback({ tone: "info", text: "You're White. Select a piece, then the square to move it to." }); }}
-                    className="mt-4 rounded-[10px] border border-[#13233A] px-4 py-2 text-sm font-semibold text-[#13233A] hover:bg-[#13233A] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A]"
+                    className="mt-4 rounded-[10px] border border-slate-500 px-4 py-2 text-sm font-semibold text-slate-100 hover:bg-slate-700 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-300"
                   >
                     Find the better move yourself
                   </button>
                 </>
               ) : (
                 <>
-                  <p className="mt-3 text-[15px] text-[#13233A]">What should White play instead of {DEMO_GAME.sans[focus.ply - 1]}?</p>
+                  <p className="mt-3 text-[15px] text-slate-100">What should White play instead of {DEMO_GAME.sans[focus.ply - 1]}?</p>
                   {feedback && (
-                    <p className={`mt-2 text-sm font-medium ${feedback.tone === "good" ? "text-[#1F7A4D]" : feedback.tone === "bad" ? "text-[#9E2A21]" : "text-[#56657A]"}`}>
+                    <p className={`mt-2 text-sm font-medium ${feedback.tone === "good" ? "text-emerald-400" : feedback.tone === "bad" ? "text-rose-300" : "text-slate-400"}`}>
                       {feedback.text}
                     </p>
                   )}
-                  {hint && !solved && <p className="mt-2 text-sm text-[#13233A]">Hint: {focus.hint} The piece to move is circled.</p>}
+                  {hint && !solved && <p className="mt-2 text-sm text-slate-100">Hint: {focus.hint} The piece to move is circled.</p>}
                   <div className="mt-4 flex flex-wrap gap-2">
                     {!solved && !hint && (
-                      <button type="button" onClick={() => setHint(true)} className="rounded-[10px] border border-[#D5DCE4] bg-white px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A]">
+                      <button type="button" onClick={() => setHint(true)} className="rounded-[10px] border border-slate-700 bg-[#111A2E] px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500">
                         Show a hint
                       </button>
                     )}
                     {!solved && (
-                      <button type="button" onClick={() => { setSolved(true); setFeedback({ tone: "info", text: `The answer is ${focus.best.san}.` }); }} className="rounded-[10px] border border-[#D5DCE4] bg-white px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A]">
+                      <button type="button" onClick={() => { setSolved(true); setFeedback({ tone: "info", text: `The answer is ${focus.best.san}.` }); }} className="rounded-[10px] border border-slate-700 bg-[#111A2E] px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500">
                         Show the answer
                       </button>
                     )}
-                    <button type="button" onClick={resetDrill} className="rounded-[10px] px-3 py-1.5 text-sm font-semibold text-[#56657A] hover:text-[#13233A]">
+                    <button type="button" onClick={resetDrill} className="rounded-[10px] px-3 py-1.5 text-sm font-semibold text-slate-400 hover:text-slate-100">
                       Back to the explanation
                     </button>
                   </div>

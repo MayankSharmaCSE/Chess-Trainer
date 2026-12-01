@@ -8,11 +8,11 @@ export const metadata = {
 
 export default function GamesPage() {
   return (
-    <div className="min-h-screen bg-[#F2F4F6] font-body text-[#13233A] antialiased">
+    <div className="min-h-screen bg-[#0B1120] font-body text-slate-100 antialiased">
       <main className="mx-auto w-full max-w-[860px] px-5 py-12">
         <BackButton fallbackHref="/dashboard" />
-        <p className="mt-4 text-sm text-[#56657A]">
-          <Link href="/dashboard" className="underline underline-offset-2 hover:text-[#13233A]">
+        <p className="mt-4 text-sm text-slate-400">
+          <Link href="/dashboard" className="underline underline-offset-2 hover:text-slate-100">
             Dashboard
           </Link>
           {" / Games"}

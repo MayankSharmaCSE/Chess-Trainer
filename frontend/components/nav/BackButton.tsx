@@ -57,7 +57,7 @@ export default function BackButton({ fallbackHref, label = "Back", tone = "light
   const toneClass =
     tone === "dark"
       ? "border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 hover:text-white focus-visible:outline-emerald-400"
-      : "border-[#D5DCE4] bg-white text-[#13233A] hover:border-[#13233A] focus-visible:outline-[#13233A]";
+      : "border-slate-700 bg-[#111A2E] text-slate-100 hover:border-slate-500 focus-visible:outline-slate-300";
 
   const sizeClass = size === "sm" ? "gap-1 px-2 py-1 text-xs" : "gap-1.5 px-3 py-1.5 text-sm";
 

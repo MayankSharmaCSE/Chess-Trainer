@@ -18,7 +18,7 @@ export default function FilmBand() {
   }, []);
 
   return (
-    <section className="relative isolate overflow-hidden bg-[#13233A]" aria-label="Every game leaves evidence">
+    <section className="relative isolate overflow-hidden bg-[#0F172A]" aria-label="Every game leaves evidence">
       <div
         className="absolute inset-0 -z-10 opacity-[0.07]"
         aria-hidden="true"
@@ -41,7 +41,7 @@ export default function FilmBand() {
           <source src={VIDEO} type="video/mp4" onError={() => setVideoOk(false)} />
         </video>
       )}
-      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#13233A] via-[#13233A]/80 to-transparent" aria-hidden="true" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0B1120] via-[#0B1120]/80 to-transparent" aria-hidden="true" />
       <div className="mx-auto flex min-h-[340px] max-w-[1180px] items-center px-5 py-20">
         <p className="max-w-[18ch] font-display text-[clamp(2rem,4.4vw,3.4rem)] font-extrabold leading-[1.02] text-white" style={{ fontStretch: "125%" }}>
           Every game you play leaves evidence.
