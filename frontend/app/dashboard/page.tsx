@@ -7,6 +7,17 @@ export const metadata = {
   title: "Dashboard — ChessLens",
 };
 
+// Every button gets a 1px border (transparent on the filled ones) so all of
+// them share the same box height and their labels sit on one baseline.
+const QUICK_LINKS = [
+  { href: "/bots", label: "AI Bot Arena", icon: "⚔", className: "border-transparent bg-emerald-600 text-white hover:bg-emerald-500 focus-visible:outline-emerald-600" },
+  { href: "/endgame", label: "Endgame Drills", icon: "♞", className: "border-transparent bg-violet-600 text-white hover:bg-violet-500 focus-visible:outline-violet-600" },
+  { href: "/weaknesses", label: "Open weakness map", className: "border-transparent bg-[#13233A] text-white hover:bg-[#223857] focus-visible:outline-[#13233A]" },
+  { href: "/connect", label: "Connect account", className: "border-white/70 bg-white/80 text-[#13233A] backdrop-blur-sm hover:border-[#13233A] focus-visible:outline-[#13233A]" },
+  { href: "/games", label: "Game library", className: "border-white/70 bg-white/80 text-[#13233A] backdrop-blur-sm hover:border-[#13233A] focus-visible:outline-[#13233A]" },
+  { href: "/profile", label: "Player profile", className: "border-transparent bg-[#C8372D] text-white hover:bg-[#AD2C23] focus-visible:outline-[#C8372D]" },
+];
+
 export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-[#F2F4F6] font-body text-[#13233A] antialiased">
@@ -76,24 +87,16 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="mt-6 flex flex-wrap gap-3 text-sm">
-          <Link href="/bots" className="rounded-[10px] bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
-            AI Bot Arena ⚔
-          </Link>
-          <Link href="/endgame" className="rounded-[10px] bg-violet-600 px-4 py-2 font-semibold text-white hover:bg-violet-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600">
-            Endgame Drills ♞
-          </Link>
-          <Link href="/weaknesses" className="rounded-[10px] bg-[#13233A] px-4 py-2 font-semibold text-white hover:bg-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A]">
-            Open weakness map
-          </Link>
-          <Link href="/connect" className="rounded-[10px] border border-white/70 bg-white/80 px-4 py-2 font-semibold text-[#13233A] backdrop-blur-sm hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]">
-            Connect account
-          </Link>
-          <Link href="/games" className="rounded-[10px] border border-white/70 bg-white/80 px-4 py-2 font-semibold text-[#13233A] backdrop-blur-sm hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]">
-            Game library
-          </Link>
-          <Link href="/profile" className="rounded-[10px] bg-[#C8372D] px-4 py-2 font-semibold text-white hover:bg-[#AD2C23] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8372D]">
-            Player profile
-          </Link>
+          {QUICK_LINKS.map(({ href, label, icon, className }) => (
+            <Link
+              key={href}
+              href={href}
+              className={`inline-flex h-11 flex-1 basis-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border px-4 font-semibold leading-none transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${className}`}
+            >
+              <span>{label}</span>
+              {icon && <span aria-hidden="true">{icon}</span>}
+            </Link>
+          ))}
         </div>
       </main>
     </div>
