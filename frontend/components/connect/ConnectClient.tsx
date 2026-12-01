@@ -4,6 +4,24 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, platformLabel, type ConnectedAccount, ApiError } from "@/lib/bff";
 
+interface SyncResult {
+  imported: number;
+  skipped: number;
+  total: number;
+  status?: string;
+  failed?: number;
+  relinked?: number;
+}
+
+/** Account-specific sync badge: never claim success for a failed sync. */
+function syncBadge(a: ConnectedAccount, syncingId: number | null) {
+  if (syncingId === a.id) return { label: "Syncing…", cls: "bg-sky-500/15 text-sky-300 ring-sky-500/40" };
+  if (a.status === "sync_failed") return { label: "Sync failed", cls: "bg-rose-500/15 text-rose-300 ring-rose-500/40" };
+  if (!a.last_synced_at) return { label: "Not synced", cls: "bg-slate-800/60 text-slate-400 ring-slate-500/40" };
+  if (a.game_count === 0) return { label: "No games available", cls: "bg-amber-500/15 text-amber-300 ring-amber-500/40" };
+  return { label: "Synced", cls: "bg-emerald-500/15 text-emerald-400 ring-[#1F7A4D]/40" };
+}
+
 export default function ConnectClient() {
   const [platform, setPlatform] = useState<"chesscom" | "lichess">("chesscom");
   const [username, setUsername] = useState("");
@@ -51,14 +69,24 @@ export default function ConnectClient() {
     setSyncingId(id);
     setStatus(null);
     try {
-      const r = await api<{ imported: number; skipped: number; total: number }>(
-        `accounts/${id}/sync?max_games=50`,
-        { method: "POST" }
-      );
-      setStatus(`Sync complete: ${r.imported} new, ${r.skipped} already saved (${r.total} total).`);
+      const r = await api<SyncResult>(`accounts/${id}/sync?max_games=50`, { method: "POST" });
+      const extra = [
+        r.failed ? `${r.failed} failed` : null,
+        r.relinked ? `${r.relinked} re-linked` : null,
+      ].filter(Boolean).join(", ");
+      if (r.status === "no_games") {
+        setStatus("Sync finished: this account has no games on the platform yet.");
+      } else if (r.status === "failed") {
+        setStatus(`Sync problem: 0 games imported${extra ? ` (${extra})` : ""}. Nothing was saved — retry or check the account.`);
+      } else if (r.status === "up_to_date") {
+        setStatus(`Already up to date: ${r.skipped} games already saved${extra ? ` (${extra})` : ""}.`);
+      } else {
+        setStatus(`Sync complete: ${r.imported} new, ${r.skipped} duplicates skipped${extra ? ` (${extra})` : ""}.`);
+      }
       await load();
     } catch (e) {
       setStatus(e instanceof ApiError ? e.message : "Sync failed. Retry.");
+      await load(); // refresh so the "Sync failed" badge shows
     } finally {
       setSyncingId(null);
     }
@@ -143,6 +171,11 @@ export default function ConnectClient() {
                 <div>
                   <p className="font-semibold">
                     {a.username} <span className="font-normal text-slate-400">· {platformLabel(a.platform)}</span>
+                    <span
+                      className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide ring-1 ${syncBadge(a, syncingId).cls}`}
+                    >
+                      {syncBadge(a, syncingId).label}
+                    </span>
                   </p>
                   <p className="mt-0.5 text-sm text-slate-400">
                     {a.game_count} games saved
@@ -159,7 +192,7 @@ export default function ConnectClient() {
                     {syncingId === a.id ? "Syncing games..." : "Sync now"}
                   </button>
                   <Link
-                    href="/games"
+                    href={`/games?account=${a.id}`}
                     className="rounded-[10px] border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
                   >
                     View games

@@ -28,11 +28,16 @@ class SyncOut(BaseModel):
     skipped: int
     total: int
     last_synced_at: datetime | None
+    # Additive sync-status fields (older clients ignore them).
+    status: str = "synced"  # synced | up_to_date | no_games | failed
+    failed: int = 0  # platform items without a usable PGN / external id
+    relinked: int = 0  # legacy/orphaned games re-attached to this account
 
 
 class GameSummaryOut(BaseModel):
     id: int
     platform: str
+    account_id: int | None = None
     url: str | None
     white_username: str | None
     black_username: str | None

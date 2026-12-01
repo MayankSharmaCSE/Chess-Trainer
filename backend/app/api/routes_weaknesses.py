@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.db.base import get_db
+from app.models.account import ConnectedAccount
 from app.models.analysis import GameAnalysis
 from app.models.game import Game
 from app.models.user import User
@@ -33,10 +34,24 @@ def _parse_game_ids(raw: str | None) -> list[int] | None:
     return ids or None
 
 
+def _check_account(db: Session, user: User, account_id: int | None) -> None:
+    """404 when an account_id is given but does not belong to this user."""
+    if account_id is None:
+        return
+    owned = (
+        db.query(ConnectedAccount)
+        .filter(ConnectedAccount.id == account_id, ConnectedAccount.user_id == user.id)
+        .first()
+    )
+    if owned is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+
+
 @router.get("/weaknesses", response_model=WeaknessReport)
 def weaknesses(
     last: int | None = Query(default=None, ge=1, le=200),
     game_ids: str | None = Query(default=None),
+    account_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> WeaknessReport:
@@ -44,16 +59,23 @@ def weaknesses(
 
     ``last`` limits the report to the N most recently played analyzed games;
     ``game_ids`` (comma-separated) restricts it to an explicit selection and
-    takes precedence over ``last``. With neither, all analyzed games are used.
+    takes precedence over ``last``. ``account_id`` scopes the report to the
+    games of one connected chess account. With none, all analyzed games are used.
     """
-    return get_weakness_report(db, user.id, limit=last, game_ids=_parse_game_ids(game_ids))
+    _check_account(db, user, account_id)
+    return get_weakness_report(
+        db, user.id, limit=last, game_ids=_parse_game_ids(game_ids), account_id=account_id
+    )
 
 
 @router.get("/weaknesses/games", response_model=list[AnalyzedGame])
 def weakness_games(
-    db: Session = Depends(get_db), user: User = Depends(get_current_user)
+    account_id: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> list[AnalyzedGame]:
     """Analyzed games available for manual selection (newest played first)."""
+    _check_account(db, user, account_id)
     games = (
         db.query(Game)
         .join(GameAnalysis, GameAnalysis.game_id == Game.id)
@@ -63,8 +85,10 @@ def weakness_games(
             GameAnalysis.status == "done",
         )
         .order_by(Game.played_at.desc().nullslast(), Game.id.desc())
-        .all()
     )
+    if account_id is not None:
+        games = games.filter(Game.account_id == account_id)
+    games = games.all()
     return [
         AnalyzedGame(
             id=g.id,

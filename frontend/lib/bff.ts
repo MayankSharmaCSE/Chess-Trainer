@@ -40,6 +40,7 @@ export interface ConnectedAccount {
 export interface GameSummary {
   id: number;
   platform: string;
+  account_id?: number | null;
   url: string | null;
   white_username: string | null;
   black_username: string | null;

@@ -48,6 +48,7 @@ def get_weakness_report(
     *,
     limit: int | None = None,
     game_ids: list[int] | None = None,
+    account_id: int | None = None,
 ) -> WeaknessReport:
     """Aggregate weaknesses over the user's completed analyses.
 
@@ -56,6 +57,8 @@ def get_weakness_report(
       * ``game_ids`` restricts the report to an explicit set of games (manual
         selection). When provided it takes precedence over ``limit``.
       * ``limit`` keeps only the N most recently played analyzed games.
+      * ``account_id`` restricts the pool to games imported through one
+        connected chess account.
     Only games with a completed analysis carry mistake data, so the pool is
     the user's ``status="done"`` analyses.
     """
@@ -68,6 +71,8 @@ def get_weakness_report(
             Game.user_id == user_id,
         )
     )
+    if account_id is not None:
+        query = query.filter(Game.account_id == account_id)
     if game_ids:
         query = query.filter(GameAnalysis.game_id.in_(game_ids))
     query = query.order_by(Game.played_at.desc().nullslast(), Game.id.desc())

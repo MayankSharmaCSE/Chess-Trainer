@@ -6,7 +6,13 @@ export const metadata = {
   title: "Game library — ChessLens",
 };
 
-export default function GamesPage() {
+export default async function GamesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { account } = await searchParams;
+  const initialAccountId = typeof account === "string" ? Number(account) || null : null;
   return (
     <div className="min-h-screen bg-[#0B1120] font-body text-slate-100 antialiased">
       <main className="mx-auto w-full max-w-[860px] px-5 py-12">
@@ -21,7 +27,7 @@ export default function GamesPage() {
           Game library
         </h1>
         <div className="mt-6">
-          <GamesClient />
+          <GamesClient initialAccountId={initialAccountId} />
         </div>
       </main>
     </div>
