@@ -359,9 +359,22 @@ export default function GameReview({ id }: { id: string }) {
             onFilter={setFilter}
             analyzed={analyzed}
           />
-          <EvaluationGraph points={graphPoints} total={total} selected={clamped} onSelect={seek} />
         </aside>
       </div>
+
+      {/* Full-width evaluation graph under the board/panel grid. */}
+      {analyzed && graphPoints.length > 0 && (
+        <div className="mt-5">
+          <EvaluationGraph
+            points={graphPoints}
+            total={total}
+            selected={clamped}
+            onSelect={seek}
+            whiteName={game.white_username ?? "White"}
+            blackName={game.black_username ?? "Black"}
+          />
+        </div>
+      )}
 
       {analyzed && stats && analysis && (
         <GameStatistics game={game} stats={stats} analysis={analysis} totalMoves={total} />

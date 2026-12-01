@@ -167,16 +167,44 @@ export function buildStats(moves: MoveAnalysis[], game: GameDetail): ReviewStats
 
 export interface GraphPoint {
   ply: number;
-  value: number; // clamped White-POV numeric eval
+  value: number; // clamped White-POV numeric value used for the y position
   cls: string | null;
+  /** SAN of the move that produced this position; null for the start position. */
+  san: string | null;
+  /** Exact Stockfish centipawn eval after the move (null on mate scores). */
+  cp: number | null;
+  /** Exact mate distance after the move (null for ordinary evals). */
+  mate: number | null;
 }
 
 export function buildGraphPoints(moves: MoveAnalysis[]): GraphPoint[] {
-  return moves.map((m) => {
+  const pts: GraphPoint[] = moves.map((m) => {
     const hint = m.mate_before != null ? m.mate_before : m.eval_before_cp ?? 1;
     const raw = evalValue(m.eval_after_cp, m.mate_after, hint);
-    return { ply: m.ply, value: Math.max(-1000, Math.min(1000, raw)), cls: m.classification };
+    return {
+      ply: m.ply,
+      value: Math.max(-1000, Math.min(1000, raw)),
+      cls: m.classification,
+      san: m.played_san,
+      cp: m.eval_after_cp,
+      mate: m.mate_after,
+    };
   });
+  // Anchor the curve at move 0 with the engine's eval of the start position.
+  const first = moves[0];
+  if (first && (first.eval_before_cp != null || first.mate_before != null)) {
+    const hint = first.mate_before != null ? first.mate_before : first.eval_before_cp ?? 1;
+    const raw = evalValue(first.eval_before_cp, first.mate_before, hint);
+    pts.unshift({
+      ply: 0,
+      value: Math.max(-1000, Math.min(1000, raw)),
+      cls: null,
+      san: null,
+      cp: first.eval_before_cp,
+      mate: first.mate_before,
+    });
+  }
+  return pts;
 }
 
 export type ReviewFilter = "all" | "blunders" | "mistakes" | "inaccuracies" | "best";
