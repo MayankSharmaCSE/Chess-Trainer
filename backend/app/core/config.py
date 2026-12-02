@@ -1,4 +1,14 @@
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# backend/.env holds machine-specific config (e.g. absolute STOCKFISH_PATH on
+# Windows). Load it once at import; real environment variables always win
+# (override=False) so hosted deploys that inject env vars are unaffected.
+# NOTE: uvicorn --reload watches .py files only -- restart the process after
+# editing .env for changes to take effect.
+load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
 
 JWT_SECRET = os.getenv("JWT_SECRET", "dev-only-change-me")
 JWT_ALGORITHM = "HS256"
@@ -11,7 +21,7 @@ for _prefix in ("postgres://", "postgresql://"):
         DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(_prefix):]
         break
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
-STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", "stockfish")
+STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", "stockfish").strip()
 ANALYSIS_DEFAULT_DEPTH = int(os.getenv("ANALYSIS_DEFAULT_DEPTH", "15"))
 ANALYSIS_MAX_DEPTH = 22
 

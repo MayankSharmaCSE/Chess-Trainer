@@ -14,11 +14,11 @@ const COL_LABEL: Record<Col, string> = {
 };
 
 function cellStyle(value: number, max: number): string {
-  if (value <= 0) return "bg-[#F2F4F6] text-[#8593A6]";
+  if (value <= 0) return "bg-[#0B1120] text-slate-500";
   const t = max > 0 ? value / max : 0;
-  if (t >= 0.66) return "bg-[#FBE4E2] text-[#9E2A21]";
-  if (t >= 0.33) return "bg-[#FCEBD9] text-[#8A4A0E]";
-  return "bg-[#F6F0D2] text-[#6B5A0A]";
+  if (t >= 0.66) return "bg-rose-500/15 text-rose-300";
+  if (t >= 0.33) return "bg-amber-500/15 text-amber-300";
+  return "bg-yellow-400/15 text-yellow-300";
 }
 
 function HeatmapGrid({ report }: { report: WeaknessReport }) {
@@ -30,7 +30,7 @@ function HeatmapGrid({ report }: { report: WeaknessReport }) {
         <span className="sr-only">Phase by mistake type</span>
         <span aria-hidden="true" />
         {COLS.map((c) => (
-          <span key={c} aria-hidden="true" className="px-2 py-1 text-center text-[11px] font-bold tracking-wide text-[#56657A]">
+          <span key={c} aria-hidden="true" className="px-2 py-1 text-center text-[11px] font-bold tracking-wide text-slate-400">
             {COL_LABEL[c]}
           </span>
         ))}
@@ -88,12 +88,12 @@ function WeaknessControls({
     onSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
   return (
-    <div className="grid gap-3 rounded-[12px] border border-[#D5DCE4] bg-[#F7F9FB] p-4">
+    <div className="grid gap-3 rounded-[12px] border border-slate-700 bg-slate-900/60 p-4">
       {(totalSynced === null || analyzedCount < totalSynced || analyzedCount < 2) && (
-        <p className="text-xs text-[#56657A]">
+        <p className="text-xs text-slate-400">
           {totalSynced !== null && analyzedCount < totalSynced ? (
             <>
-              <span className="font-semibold text-[#13233A]">{analyzedCount}</span> of {totalSynced}{" "}
+              <span className="font-semibold text-slate-100">{analyzedCount}</span> of {totalSynced}{" "}
               synced games are analyzed — the map and its filters draw from analyzed games only.{" "}
             </>
           ) : (
@@ -102,20 +102,20 @@ function WeaknessControls({
           {analyzedCount < 2 ? (
             <>Analyze at least 2 games to compare a selection.</>
           ) : (
-            <Link href="/games" className="font-semibold text-[#13233A] underline underline-offset-2">
+            <Link href="/games" className="font-semibold text-slate-100 underline underline-offset-2">
               Analyze more in the game library.
             </Link>
           )}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm font-semibold text-[#56657A]">
+        <label className="flex items-center gap-2 text-sm font-semibold text-slate-400">
           Last games
           <select
             value={manualActive ? "" : lastN ?? ""}
             disabled={manualActive}
             onChange={(e) => onLastN(e.target.value ? Number(e.target.value) : null)}
-            className="rounded-[8px] border border-[#D5DCE4] bg-white px-2.5 py-1.5 text-sm font-medium text-[#13233A] disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-[8px] border border-slate-700 bg-[#111A2E] px-2.5 py-1.5 text-sm font-medium text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <option value="">All</option>
             {LAST_N_OPTIONS.map((n) => (
@@ -129,7 +129,7 @@ function WeaknessControls({
           type="button"
           onClick={() => setPickerOpen((v) => !v)}
           aria-expanded={pickerOpen}
-          className="rounded-[8px] border border-[#D5DCE4] bg-white px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+          className="rounded-[8px] border border-slate-700 bg-[#111A2E] px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
         >
           {pickerOpen ? "Hide games" : "Choose specific games"}
         </button>
@@ -140,7 +140,7 @@ function WeaknessControls({
               onSelected([]);
               setPickerOpen(false);
             }}
-            className="text-sm font-semibold text-[#56657A] underline underline-offset-2 hover:text-[#13233A]"
+            className="text-sm font-semibold text-slate-400 underline underline-offset-2 hover:text-slate-100"
           >
             Clear selection ({selected.length})
           </button>
@@ -148,7 +148,7 @@ function WeaknessControls({
       </div>
 
       {manualActive && (
-        <p className="text-xs text-[#56657A]">
+        <p className="text-xs text-slate-400">
           Manual selection overrides the “Last games” filter.
         </p>
       )}
@@ -157,22 +157,22 @@ function WeaknessControls({
         <ul className="grid max-h-64 gap-1.5 overflow-y-auto pr-1">
           {analyzedGames.map((g) => (
             <li key={g.id}>
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#D5DCE4] bg-white px-3 py-2 text-sm hover:border-[#13233A]">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-slate-700 bg-[#111A2E] px-3 py-2 text-sm hover:border-slate-500">
                 <input
                   type="checkbox"
                   checked={selected.includes(g.id)}
                   onChange={() => toggleGame(g.id)}
-                  className="h-4 w-4 accent-[#13233A]"
+                  className="h-4 w-4 accent-emerald-500"
                 />
                 <span className="min-w-0 flex-1 truncate">
                   <span className="font-semibold">vs {g.opponent ?? "Unknown opponent"}</span>
-                  <span className="text-[#56657A]">
+                  <span className="text-slate-400">
                     {" · "}
                     {g.played_at ? new Date(g.played_at).toLocaleDateString() : "Unknown date"}
                     {g.opening_name ? ` · ${g.opening_name}` : ""}
                   </span>
                 </span>
-                <span className="font-mono text-[11px] text-[#56657A]">
+                <span className="font-mono text-[11px] text-slate-400">
                   {resultLabel(g.user_result)}
                 </span>
               </label>
@@ -258,7 +258,7 @@ export default function WeaknessHeatmap({ compact = false }: { compact?: boolean
     return (
       <div className="grid gap-5">
         {controls}
-        <p role="alert" className="text-sm font-medium text-[#9E2A21]">
+        <p role="alert" className="text-sm font-medium text-rose-300">
           {error}{" "}
           <button type="button" onClick={() => window.location.reload()} className="underline underline-offset-2">
             Retry
@@ -272,7 +272,7 @@ export default function WeaknessHeatmap({ compact = false }: { compact?: boolean
     return (
       <div className="grid gap-5">
         {controls}
-        <p className="text-[#56657A]" aria-live="polite">Detecting recurring weaknesses...</p>
+        <p className="text-slate-400" aria-live="polite">Detecting recurring weaknesses...</p>
       </div>
     );
   }
@@ -281,10 +281,10 @@ export default function WeaknessHeatmap({ compact = false }: { compact?: boolean
     return (
       <div>
         <p className="font-semibold">No analyzed games yet</p>
-        <p className="mt-1 text-sm text-[#56657A]">
-          <Link href="/connect" className="font-semibold text-[#13233A] underline underline-offset-2">Connect an account</Link>{" "}
+        <p className="mt-1 text-sm text-slate-400">
+          <Link href="/connect" className="font-semibold text-slate-100 underline underline-offset-2">Connect an account</Link>{" "}
           and sync games, then run Stockfish analysis from the{" "}
-          <Link href="/games" className="font-semibold text-[#13233A] underline underline-offset-2">game library</Link>.
+          <Link href="/games" className="font-semibold text-slate-100 underline underline-offset-2">game library</Link>.
         </p>
       </div>
     );
@@ -293,7 +293,7 @@ export default function WeaknessHeatmap({ compact = false }: { compact?: boolean
   return (
     <div className="grid gap-5">
       {controls}
-      <p className="text-sm text-[#56657A]" aria-live="polite">
+      <p className="text-sm text-slate-400" aria-live="polite">
         {report.games_analyzed} game{report.games_analyzed === 1 ? "" : "s"} analyzed ·{" "}
         {report.user_moves_analyzed} of your moves checked · {report.blunders} blunders,{" "}
         {report.mistakes} mistakes, {report.inaccuracies} inaccuracies.
@@ -306,12 +306,12 @@ export default function WeaknessHeatmap({ compact = false }: { compact?: boolean
 
       {report.top_openings.length > 0 && (
         <div>
-          <h3 className="text-sm font-bold tracking-wide text-[#56657A]">TOP OPENINGS BY MISTAKES</h3>
+          <h3 className="text-sm font-bold tracking-wide text-slate-400">TOP OPENINGS BY MISTAKES</h3>
           <ul className="mt-2 grid gap-2">
             {report.top_openings.slice(0, compact ? 3 : 5).map((o) => (
-              <li key={o.opening} className="flex flex-wrap items-baseline justify-between gap-2 rounded-[10px] border border-[#D5DCE4] px-3.5 py-2.5">
+              <li key={o.opening} className="flex flex-wrap items-baseline justify-between gap-2 rounded-[10px] border border-slate-700 px-3.5 py-2.5">
                 <span className="min-w-0 truncate font-semibold">{o.opening}</span>
-                <span className="font-mono text-sm text-[#56657A]">
+                <span className="font-mono text-sm text-slate-400">
                   {o.flags} flag{o.flags === 1 ? "" : "s"} · {o.games} game{o.games === 1 ? "" : "s"}
                 </span>
               </li>
@@ -322,19 +322,19 @@ export default function WeaknessHeatmap({ compact = false }: { compact?: boolean
 
       {!compact && report.sample_games.length > 0 && (
         <div>
-          <h3 className="text-sm font-bold tracking-wide text-[#56657A]">EVIDENCE GAMES</h3>
+          <h3 className="text-sm font-bold tracking-wide text-slate-400">EVIDENCE GAMES</h3>
           <ul className="mt-2 grid gap-2">
             {report.sample_games.map((g) => (
               <li key={g.id}>
                 <Link href={`/games/${g.id}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#D5DCE4] px-3.5 py-2.5 hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]">
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-slate-700 px-3.5 py-2.5 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300">
                   <span className="min-w-0">
                     <span className="font-semibold">vs {g.opponent ?? "Unknown opponent"}</span>{" "}
-                    <span className="text-sm text-[#56657A]">
+                    <span className="text-sm text-slate-400">
                       · {g.played_at ? new Date(g.played_at).toLocaleDateString() : "Unknown date"} · {resultLabel(g.user_result)}
                     </span>
                   </span>
-                  <span className="rounded-full bg-[#FBE4E2] px-2.5 py-1 font-mono text-[11px] font-bold text-[#9E2A21] ring-1 ring-[#C8372D]/40">
+                  <span className="rounded-full bg-rose-500/15 px-2.5 py-1 font-mono text-[11px] font-bold text-rose-300 ring-1 ring-[#C8372D]/40">
                     {g.flags} FLAG{g.flags === 1 ? "" : "S"}
                   </span>
                 </Link>
@@ -346,7 +346,7 @@ export default function WeaknessHeatmap({ compact = false }: { compact?: boolean
 
       {compact && (
         <p>
-          <Link href="/weaknesses" className="text-sm font-semibold text-[#13233A] underline underline-offset-2">
+          <Link href="/weaknesses" className="text-sm font-semibold text-slate-100 underline underline-offset-2">
             Open full weakness map →
           </Link>
         </p>

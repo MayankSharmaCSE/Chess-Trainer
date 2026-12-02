@@ -28,6 +28,17 @@ def get_db():
 # alters existing tables, and data.db is gitignored, so every existing dev DB
 # would otherwise 500 with "no such column". Additive + idempotent only.
 ADDITIVE_COLUMNS: dict[str, list[str]] = {
+    "game_analyses": [
+        "version",
+        "progress_stage",
+        "progress_ply",
+        "total_plies",
+    ],
+    "move_explanations": [
+        "context_hash",
+        "prompt_version",
+        "coach",
+    ],
     "training_drills": [
         "acceptable_ucis",
         "coaching_hint",
@@ -44,6 +55,9 @@ ADDITIVE_COLUMNS: dict[str, list[str]] = {
     ],
     "password_reset_tokens": [
         "sent_at",
+    ],
+    "position_analyses": [
+        "coaching",
     ],
 }
 
@@ -86,4 +100,22 @@ def init_db() -> None:
             else:
                 for k, v in b_data.items():
                     setattr(existing, k, v)
+        db.commit()
+
+    # One-time-style data repair (idempotent): re-attach games whose account
+    # link is NULL or points at a deleted account row, when a live connected
+    # account's username appears as a player. Heals DBs affected by the old
+    # disconnect behaviour without deleting or moving any live-linked game.
+    from app.models.account import ConnectedAccount
+    from app.models.game import Game
+    from app.services.store import relink_orphan_games
+
+    with SessionLocal() as db:
+        for acct in db.query(ConnectedAccount).order_by(ConnectedAccount.created_at).all():
+            relink_orphan_games(db, acct.user_id, acct)
+            acct.game_count = (
+                db.query(Game)
+                .filter(Game.user_id == acct.user_id, Game.account_id == acct.id)
+                .count()
+            )
         db.commit()

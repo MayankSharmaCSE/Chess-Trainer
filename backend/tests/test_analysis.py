@@ -1,10 +1,11 @@
 """US-005 tests: classification math (no engine) + analyze endpoint flow (mocked)."""
 
+import chess
 import chess.engine
 from fastapi.testclient import TestClient
 
 from app.services import engine as engine_svc
-from app.services.engine import classify_loss, mover_loss
+from app.services.engine import classify_loss, classify_move, mover_loss
 
 
 def _signup(client: TestClient, username: str, email: str) -> str:
@@ -24,6 +25,94 @@ def test_classify_thresholds():
     assert classify_loss(100) == "MISTAKE"
     assert classify_loss(299) == "MISTAKE"
     assert classify_loss(300) == "BLUNDER"
+
+
+def test_classify_move_best_and_great():
+    board = chess.Board()
+    before, after = chess.engine.Cp(120), chess.engine.Cp(115)
+    # Exact engine match with a wide gap to the runner-up -> GREAT.
+    assert (
+        classify_move("e2e4", "e2e4", 5, before, after, True, chess.engine.Cp(0), board)
+        == "GREAT"
+    )
+    # Small gap (or no MultiPV 2 data) -> BEST.
+    assert (
+        classify_move("e2e4", "e2e4", 5, before, after, True, chess.engine.Cp(100), board)
+        == "BEST"
+    )
+    assert classify_move("e2e4", "e2e4", 5, before, after, True, None, board) == "BEST"
+
+
+def test_classify_move_brilliant_sacrifice():
+    # Ra6 offers the rook to the b7 pawn; the engine still endorses it.
+    board = chess.Board("4k3/1p6/8/8/8/8/8/R3K3 w Q - 0 1")
+    assert (
+        classify_move(
+            "a1a6", "a1a6", 0,
+            chess.engine.Cp(150), chess.engine.Cp(150), True, None, board,
+        )
+        == "BRILLIANT"
+    )
+    # Same geometry but the sacrifice is refuted (mover eval collapses) -> BEST only.
+    assert (
+        classify_move(
+            "a1a6", "a1a6", 0,
+            chess.engine.Cp(150), chess.engine.Cp(-400), True, None, board,
+        )
+        == "BEST"
+    )
+
+
+def test_classify_move_positive_thresholds():
+    board = chess.Board()
+    b, a = chess.engine.Cp(30), chess.engine.Cp(20)
+    # Not the engine's choice, but tiny loss -> EXCELLENT; small loss -> GOOD.
+    assert classify_move("d2d4", "e2e4", 10, b, a, True, None, board) == "EXCELLENT"
+    assert classify_move("d2d4", "e2e4", 30, b, chess.engine.Cp(0), True, None, board) == "GOOD"
+    assert classify_move("d2d4", "e2e4", 60, b, chess.engine.Cp(-30), True, None, board) == "INACCURACY"
+
+
+def test_classify_move_miss():
+    board = chess.Board()
+    # White had +3.0, drops to +0.5 (loss 250): a win thrown away -> MISS, not MISTAKE.
+    assert (
+        classify_move(
+            "d2d4", "e2e4", 250,
+            chess.engine.Cp(300), chess.engine.Cp(50), True, None, board,
+        )
+        == "MISS"
+    )
+    # Same swing for Black (White-POV scores mirrored).
+    assert (
+        classify_move(
+            "d7d5", "e7e5", 250,
+            chess.engine.Cp(-300), chess.engine.Cp(-50), False, None, board,
+        )
+        == "MISS"
+    )
+    # Big edge KEPT (>= MISS_KEEP_CP) is only a mistake.
+    assert (
+        classify_move(
+            "d2d4", "e2e4", 150,
+            chess.engine.Cp(400), chess.engine.Cp(250), True, None, board,
+        )
+        == "MISTAKE"
+    )
+
+
+def test_classify_move_negative_thresholds():
+    board = chess.Board()
+    b = chess.engine.Cp(30)
+    assert classify_move("d2d4", "e2e4", 150, b, chess.engine.Cp(-120), True, None, board) == "MISTAKE"
+    assert classify_move("d2d4", "e2e4", 400, b, chess.engine.Cp(-370), True, None, board) == "BLUNDER"
+    # Missed forced mate stays a BLUNDER (mate swings dwarf cp thresholds).
+    assert (
+        classify_move(
+            "d2d4", "e2e4", 100_000,
+            chess.engine.Mate(2), chess.engine.Cp(0), True, None, board,
+        )
+        == "BLUNDER"
+    )
 
 
 def test_mover_loss_mates():
@@ -151,7 +240,8 @@ def test_analyze_flow(client: TestClient, monkeypatch):
     assert client.get(f"/api/games/{game_id}/analysis", headers=h).status_code == 404
 
     monkeypatch.setattr(
-        engine_svc, "analyze_game", lambda pgn, depth, user_color, path="x": FAKE_RESULT
+        engine_svc, "analyze_game",
+        lambda pgn, depth, user_color, path="x", progress=None: FAKE_RESULT,
     )
     r = client.post(f"/api/games/{game_id}/analyze?depth=12", headers=h)
     assert r.status_code == 202, r.text

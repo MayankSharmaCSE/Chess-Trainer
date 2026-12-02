@@ -31,6 +31,10 @@ class AnalysisStatusOut(BaseModel):
     inaccuracy_count: int = 0
     error: str | None = None
     completed_at: datetime | None = None
+    version: int = 1
+    progress_stage: str = "queued"
+    progress_ply: int = 0
+    total_plies: int = 0
 
 
 class AnalysisOut(AnalysisStatusOut):
@@ -45,5 +49,19 @@ class MoveExplanationOut(BaseModel):
     source: str
     best_san: str | None = None
     pv_sans: list[str] | None = None
+    # Structured AI coach sections; always present (rules-derived when no LLM).
+    coach: dict | None = None
+    ai_available: bool = True
+    ai_error: str | None = None
 
     model_config = {"from_attributes": True}
+
+
+class GameSummaryOut(BaseModel):
+    game_id: int
+    analysis_version: int
+    source: str  # llm | rules-v1
+    ai_available: bool = True
+    ai_error: str | None = None
+    sections: dict
+    highlights: dict

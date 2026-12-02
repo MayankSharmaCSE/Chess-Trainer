@@ -5,14 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 const inputCls = (invalid: boolean) =>
-  `w-full rounded-[10px] border bg-white px-3.5 py-2.5 text-[15px] text-[#13233A] placeholder:text-[#8593A6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] ${
-    invalid ? "border-[#C8372D]" : "border-[#D5DCE4] hover:border-[#8593A6]"
+  `w-full rounded-[10px] border bg-[#111A2E] px-3.5 py-2.5 text-[15px] text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 ${
+    invalid ? "border-[#C8372D]" : "border-slate-700 hover:border-slate-600"
   }`;
 
 const primaryBtn =
-  "mt-2 w-full rounded-[10px] bg-[#13233A] px-5 py-3 text-[16px] font-semibold text-white hover:bg-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A] disabled:opacity-60";
+  "mt-2 w-full rounded-[10px] bg-emerald-500 px-5 py-3 text-[16px] font-bold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-60";
 
-const linkCls = "font-semibold text-[#13233A] underline underline-offset-2";
+const linkCls = "font-semibold text-slate-100 underline underline-offset-2";
 
 async function postJson(url: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
   const res = await fetch(url, {
@@ -55,17 +55,17 @@ export function ForgotPasswordForm() {
   if (sentMessage) {
     return (
       <div role="status" aria-live="polite">
-        <div className="rounded-[12px] border border-[#BFD8C6] bg-[#EEF7F0] p-4 text-[15px] leading-relaxed text-[#1F5130]">
+        <div className="rounded-[12px] border border-emerald-500/40 bg-emerald-500/10 p-4 text-[15px] leading-relaxed text-emerald-200">
           <p className="font-semibold">Check your email</p>
           <p className="mt-1">{sentMessage}</p>
         </div>
-        <p className="mt-4 text-sm text-[#56657A]">
+        <p className="mt-4 text-sm text-slate-400">
           Didn&apos;t get it after a few minutes?{" "}
           <button type="button" onClick={() => setSentMessage(null)} className={linkCls}>
             Try again
           </button>
         </p>
-        <p className="mt-4 text-center text-sm text-[#56657A]">
+        <p className="mt-4 text-center text-sm text-slate-400">
           <Link href="/login" className={linkCls}>Back to log in</Link>
         </p>
       </div>
@@ -81,16 +81,16 @@ export function ForgotPasswordForm() {
         aria-invalid={!!error}
         className={`mt-1.5 ${inputCls(!!error)}`} placeholder="you@example.com"
       />
-      <p className="mt-2 text-sm text-[#56657A]">
+      <p className="mt-2 text-sm text-slate-400">
         We&apos;ll email a link to set a new password. The email also tells you your username.
       </p>
-      <p id="forgot-status" role="status" aria-live="polite" className="mt-3 min-h-[1.25rem] text-sm font-medium text-[#9E2A21]">
+      <p id="forgot-status" role="status" aria-live="polite" className="mt-3 min-h-[1.25rem] text-sm font-medium text-rose-300">
         {error}
       </p>
       <button type="submit" disabled={pending} className={primaryBtn}>
         {pending ? "Sending..." : "Send reset link"}
       </button>
-      <p className="mt-4 text-center text-sm text-[#56657A]">
+      <p className="mt-4 text-center text-sm text-slate-400">
         Remembered it? <Link href="/login" className={linkCls}>Log in</Link>
       </p>
     </form>
@@ -153,13 +153,13 @@ export function ResetPasswordForm({ token }: { token: string }) {
   }
 
   if (linkState === "checking") {
-    return <p className="text-sm text-[#56657A]" role="status">Checking your reset link...</p>;
+    return <p className="text-sm text-slate-400" role="status">Checking your reset link...</p>;
   }
 
   if (linkState === "invalid") {
     return (
       <div role="alert">
-        <div className="rounded-[12px] border border-[#E8C4C0] bg-[#FBEFEE] p-4 text-[15px] leading-relaxed text-[#7A231B]">
+        <div className="rounded-[12px] border border-rose-500/40 bg-rose-500/10 p-4 text-[15px] leading-relaxed text-rose-200">
           <p className="font-semibold">This reset link has expired or was already used</p>
           <p className="mt-1">Links work once and expire after 30 minutes. Only the newest email&apos;s link works.</p>
         </div>
@@ -182,15 +182,15 @@ export function ResetPasswordForm({ token }: { token: string }) {
         />
         <button
           type="button" onClick={() => setShowPw((v) => !v)} aria-pressed={showPw}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[8px] px-2.5 py-1 text-sm font-semibold text-[#56657A] hover:text-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[8px] px-2.5 py-1 text-sm font-semibold text-slate-400 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
         >
           {showPw ? "Hide" : "Show"}
         </button>
       </div>
       {errors.password ? (
-        <p id="password-err" className="mt-1.5 text-sm text-[#9E2A21]">{errors.password}</p>
+        <p id="password-err" className="mt-1.5 text-sm text-rose-300">{errors.password}</p>
       ) : (
-        <p id="password-hint" className="mt-1.5 text-sm text-[#56657A]">At least 8 characters.</p>
+        <p id="password-hint" className="mt-1.5 text-sm text-slate-400">At least 8 characters.</p>
       )}
 
       <label htmlFor="confirm" className="mt-4 block text-sm font-semibold">Confirm new password</label>
@@ -200,15 +200,15 @@ export function ResetPasswordForm({ token }: { token: string }) {
         aria-invalid={!!errors.confirm} aria-describedby={errors.confirm ? "confirm-err" : undefined}
         className={`mt-1.5 ${inputCls(!!errors.confirm)}`} placeholder="Type it again"
       />
-      {errors.confirm && <p id="confirm-err" className="mt-1.5 text-sm text-[#9E2A21]">{errors.confirm}</p>}
+      {errors.confirm && <p id="confirm-err" className="mt-1.5 text-sm text-rose-300">{errors.confirm}</p>}
 
-      <p id="reset-status" role="status" aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm font-medium text-[#9E2A21]">
+      <p id="reset-status" role="status" aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm font-medium text-rose-300">
         {status}
       </p>
       <button type="submit" disabled={pending} className={primaryBtn}>
         {pending ? "Saving..." : "Set new password"}
       </button>
-      <p className="mt-3 text-center text-sm text-[#56657A]">
+      <p className="mt-3 text-center text-sm text-slate-400">
         This signs you out on every other device.
       </p>
     </form>

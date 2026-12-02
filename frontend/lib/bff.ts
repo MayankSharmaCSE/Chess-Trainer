@@ -40,6 +40,7 @@ export interface ConnectedAccount {
 export interface GameSummary {
   id: number;
   platform: string;
+  account_id?: number | null;
   url: string | null;
   white_username: string | null;
   black_username: string | null;
@@ -134,7 +135,22 @@ export interface AnalysisOut {
   inaccuracy_count: number;
   error: string | null;
   completed_at: string | null;
+  /** Bumped on every fresh run; stale responses carry an older version. */
+  version: number;
+  /** queued | loading_pgn | initializing | analyzing | saving | done | failed */
+  progress_stage: string;
+  progress_ply: number;
+  total_plies: number;
   moves: MoveAnalysis[];
+}
+
+/** Structured AI coach sections (LLM prose grounded in Stockfish evidence). */
+export interface CoachSections {
+  what_happened: string;
+  why: string;
+  opponent_next: string;
+  better_move: string;
+  lesson: string;
 }
 
 export interface MoveExplanation {
@@ -142,9 +158,53 @@ export interface MoveExplanation {
   played_san: string;
   classification: string | null;
   explanation: string;
-  source: string;
+  source: string; // llm | rules-v1
   best_san: string | null;
   pv_sans: string[] | null;
+  coach: CoachSections | null;
+  ai_available: boolean;
+  ai_error: string | null;
+}
+
+export interface SummarySections {
+  overall: string;
+  biggest_mistake_white: string;
+  biggest_mistake_black: string;
+  best_tactic: string;
+  critical_moment: string;
+  opening: string;
+  middlegame: string;
+  endgame: string;
+  lessons: string[];
+  improvements: string;
+}
+
+export interface MomentRef {
+  ply: number;
+  san: string;
+  cp_loss?: number;
+  classification?: string | null;
+}
+
+export interface SummaryHighlights {
+  white_worst: MomentRef | null;
+  black_worst: MomentRef | null;
+  critical: MomentRef | null;
+  best_tactic: MomentRef | null;
+  accuracy: { white: number | null; black: number | null };
+  acpl: { white: number | null; black: number | null };
+  phases: Record<string, { white_accuracy: number | null; black_accuracy: number | null; white_moves: number; black_moves: number }>;
+}
+
+/** AI post-game summary (named AiGameSummary: GameSummary is the library item). */
+export interface AiGameSummary {
+  game_id: number;
+  analysis_version: number;
+  source: string; // llm | rules-v1
+  ai_available: boolean;
+  ai_error: string | null;
+  sections: SummarySections;
+  highlights: SummaryHighlights;
 }
 
 export interface Drill {
@@ -272,4 +332,146 @@ export interface BotGameAnalysis {
   worst_move: string | null;
   moves: MoveAnalysis[];
 }
+
+/* ---------------- Detailed Summary (analysis page) ----------------------- */
+
+/** One engine-ranked candidate move (real Stockfish MultiPV output). */
+export interface DetailedCandidate {
+  rank: number;
+  uci: string | null;
+  san: string | null;
+  cp: number | null;
+  mate: number | null;
+  pv_sans: string[];
+}
+
+/** Move-by-move row of the detailed summary. */
+export interface DetailedMove {
+  ply: number;
+  move_no: number;
+  side: string; // White | Black
+  san: string;
+  classification: string | null;
+  eval_before: string;
+  eval_after: string;
+  cp_loss: number;
+  phase: string;
+  optimal: boolean;
+  best_san: string | null;
+  pv_sans: string[] | null;
+  explanation: string;
+  coach: CoachSections | null;
+  source: string; // llm | rules-v1
+  forced: boolean;
+}
+
+/** Critical-position analysis card (Modules 2+3). */
+export interface DetailedCritical {
+  ply: number;
+  move_no: number;
+  side: string;
+  san: string;
+  classification: string | null;
+  reasons: string[];
+  eval_before: string;
+  eval_after: string;
+  swing: number;
+  fen: string;
+  best_san: string | null;
+  candidates: DetailedCandidate[] | null;
+  candidates_error: string | null;
+  forced: boolean;
+  engine_depth: number;
+  source: string;
+  why_matters: string;
+  best_continuation: string | null;
+  comparison: string | null;
+}
+
+export interface DetailedTurningPoint {
+  ply: number;
+  san: string;
+  side: string;
+  swing: number;
+  classification: string | null;
+  headline: string;
+}
+
+export interface DetailedData {
+  moves: DetailedMove[];
+  critical: DetailedCritical[];
+  overview: {
+    result: string | null;
+    opening: string | null;
+    total_plies: number;
+    accuracy: { white: number | null; black: number | null };
+    acpl: { white: number | null; black: number | null };
+    phases: SummaryHighlights["phases"];
+    turning_points: DetailedTurningPoint[];
+    summary_sections: SummarySections;
+    summary_source: string;
+  };
+  meta: {
+    llm_moves: number;
+    llm_available: boolean;
+    engine_depth: number | null;
+    candidate_depth: number | null;
+    generated_at: string;
+    critical_count: number;
+    complete: boolean;
+  };
+}
+
+export interface DetailedOut {
+  game_id: number;
+  analysis_version: number;
+  status: string; // pending | building | done | partial | failed
+  progress_stage: string;
+  progress_ply: number;
+  total_plies: number;
+  error: string | null;
+  // Wire payload is a loose dict: while status is pending/building (or after
+  // an interrupted build) it holds ONLY the finished sections, e.g.
+  // {moves, meta} without overview/critical. Never read it directly — run it
+  // through normalizeDetailed() in lib/detailed.ts first.
+  data: unknown;
+  created_at: string | null;
+  completed_at: string | null;
+}
+
+/** Live MultiPV answer for any (variation) position — engine cache-backed. */
+export interface PositionEval {
+  fen: string;
+  depth: number;
+  multipv: number;
+  cached: boolean;
+  game_over: boolean;
+  result_note: string | null;
+  evaluation: { cp: number | null; mate: number | null; side?: string } | null;
+  candidates: DetailedCandidate[];
+}
+
+export const startDetailed = (gameId: string, force = false) =>
+  api<DetailedOut>(`games/${gameId}/detailed${force ? "?force=true" : ""}`, { method: "POST" });
+
+export const getDetailed = (gameId: string) =>
+  api<DetailedOut>(`games/${gameId}/detailed`);
+
+export const evaluateFen = (fen: string, depth = 12, multipv = 3) =>
+  api<PositionEval>("engine/evaluate", { method: "POST", body: { fen, depth, multipv } });
+
+/** Grounded per-position AI explanation (cached server-side per FEN+config). */
+export interface PositionExplanation {
+  cached: boolean;
+  source: string; // "llm" | "rules-v1"
+  importance: string;
+  best_move: string;
+  alternatives: string;
+  threats: string;
+  plan: string;
+  opponent_reply: string;
+}
+
+export const explainPosition = (fen: string, depth = 12, multipv = 3) =>
+  api<PositionExplanation>("engine/explain", { method: "POST", body: { fen, depth, multipv } });
 

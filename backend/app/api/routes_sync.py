@@ -20,7 +20,7 @@ from app.schemas.sync import (
     SyncOut,
 )
 from app.services import chesscom, lichess
-from app.services.store import upsert_games
+from app.services.store import relink_orphan_games, upsert_games
 
 router = APIRouter(prefix="/api", tags=["sync"])
 
@@ -115,6 +115,11 @@ def disconnect(account_id: int, db: Session = Depends(get_db), user: User = Depe
     )
     if account is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+    # SQLite FK cascades are not enforced: unlink this account's games first
+    # (games are kept, but must never resolve to a disconnected account).
+    db.query(Game).filter(Game.account_id == account.id).update(
+        {Game.account_id: None}, synchronize_session=False
+    )
     db.delete(account)  # imported games are kept
     db.commit()
     return {"ok": True}
@@ -134,41 +139,101 @@ def sync(
     )
     if account is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+    platform_label = "Chess.com" if account.platform == "chesscom" else "Lichess"
     try:
         with _client() as client:
             items = _fetch(account.platform, account.platform_username, max_games, client)
+    except httpx.HTTPStatusError as e:
+        # Persist the failure so the account card can show "Sync failed".
+        account.status = "sync_failed"
+        db.commit()
+        code = e.response.status_code
+        if code == 429:
+            detail = f"{platform_label} rate limit reached (HTTP 429). Wait a minute and sync again."
+        elif code == 404:
+            detail = (
+                f"{platform_label} returned 404 for '{account.platform_username}'. "
+                "The account may have been renamed or closed."
+            )
+        else:
+            detail = f"{platform_label} API error (HTTP {code}). Retry in a bit."
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail)
     except httpx.HTTPError:
+        account.status = "sync_failed"
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Platform API is unreachable. Retry in a bit.",
+            detail=f"{platform_label} API is unreachable. Retry in a bit.",
         )
-    imported, skipped = upsert_games(db, user.id, account, items)
-    total = db.query(Game).filter(Game.user_id == user.id).count()
-    account.game_count = total
+    imported, skipped, failed = upsert_games(db, user.id, account, items)
+    # Re-attach legacy/orphaned games (NULL or dead account_id) that this
+    # account actually played — including rows outside the current fetch
+    # window. Games linked to other live accounts are never touched.
+    relinked = relink_orphan_games(db, user.id, account)
+    db.commit()
+    # Per-account stats: count/last-played must reflect THIS account only,
+    # never games imported through other connected accounts.
+    account.game_count = (
+        db.query(Game)
+        .filter(Game.user_id == user.id, Game.account_id == account.id)
+        .count()
+    )
     account.last_synced_at = datetime.now(timezone.utc)
+    account.status = "connected"
     newest = (
         db.query(Game.played_at)
-        .filter(Game.user_id == user.id, Game.played_at.isnot(None))
+        .filter(
+            Game.user_id == user.id,
+            Game.account_id == account.id,
+            Game.played_at.isnot(None),
+        )
         .order_by(Game.played_at.desc())
         .first()
     )
     if newest:
         account.last_synced_played_at = newest[0]
     db.commit()
+    total = db.query(Game).filter(Game.user_id == user.id).count()
+    # Honest status: never report success when nothing usable came back.
+    if not items:
+        sync_status = "no_games"
+    elif imported or relinked:
+        sync_status = "synced"
+    elif skipped:
+        sync_status = "up_to_date"
+    else:
+        sync_status = "failed"  # every fetched item was unusable
     return SyncOut(
-        imported=imported, skipped=skipped, total=total, last_synced_at=account.last_synced_at
+        imported=imported,
+        skipped=skipped,
+        total=total,
+        last_synced_at=account.last_synced_at,
+        status=sync_status,
+        failed=failed,
+        relinked=relinked,
     )
 
 
 @router.get("/games", response_model=GamesPage)
 def list_games(
     platform: str | None = Query(default=None),
+    account_id: int | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     q = db.query(Game).filter(Game.user_id == user.id)
+    if account_id is not None:
+        # Scope the library to one connected account; reject foreign ids.
+        owned = (
+            db.query(ConnectedAccount)
+            .filter(ConnectedAccount.id == account_id, ConnectedAccount.user_id == user.id)
+            .first()
+        )
+        if owned is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+        q = q.filter(Game.account_id == account_id)
     if platform:
         q = q.filter(Game.platform == platform)
     total = q.count()

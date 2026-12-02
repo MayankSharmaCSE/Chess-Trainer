@@ -7,9 +7,9 @@ import Board from "@/components/landing/Board";
 import { api, type AttemptResult, type Drill, type DrillCoaching, ApiError } from "@/lib/bff";
 
 const KIND_STYLE: Record<string, string> = {
-  BLUNDER: "bg-[#FBE4E2] text-[#9E2A21] ring-[#C8372D]/40",
-  MISTAKE: "bg-[#FCEBD9] text-[#8A4A0E] ring-[#D9822B]/40",
-  INACCURACY: "bg-[#F6F0D2] text-[#6B5A0A] ring-[#B59A1E]/40",
+  BLUNDER: "bg-rose-500/15 text-rose-300 ring-[#C8372D]/40",
+  MISTAKE: "bg-amber-500/15 text-amber-300 ring-[#D9822B]/40",
+  INACCURACY: "bg-yellow-400/15 text-yellow-300 ring-[#B59A1E]/40",
 };
 
 function toUciOptions(from: string, to: string, fen: string): string[] {
@@ -55,35 +55,35 @@ function CoachingBox({
         <button
           type="button"
           onClick={onLoad}
-          className="rounded-[10px] border border-[#D5DCE4] px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+          className="rounded-[10px] border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
         >
           {idleLabel}
         </button>
       )}
-      {state.status === "loading" && <p className="text-sm text-[#56657A]">Coaching...</p>}
+      {state.status === "loading" && <p className="text-sm text-slate-400">Coaching...</p>}
       {state.status === "ready" && (
-        <div className="rounded-[10px] border border-[#D5DCE4] bg-[#F7F9FB] p-3">
+        <div className="rounded-[10px] border border-slate-700 bg-slate-900/60 p-3">
           <div className="flex items-center gap-2">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-[#56657A]">{title}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{title}</p>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ring-1 ${
                 state.source === "llm"
-                  ? "bg-[#E6EEF9] text-[#1D4E89] ring-[#1D4E89]/30"
-                  : "bg-[#EEF1F4] text-[#56657A] ring-[#8593A6]/40"
+                  ? "bg-sky-500/15 text-sky-300 ring-sky-400/30"
+                  : "bg-slate-800/60 text-slate-400 ring-slate-500/40"
               }`}
               title={state.source === "llm" ? "Written by the AI coach from Stockfish's analysis" : "Rule-based text from Stockfish's analysis"}
             >
               {state.source === "llm" ? "AI" : "BASIC"}
             </span>
           </div>
-          <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-[#13233A]">{state.text}</p>
+          <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-100">{state.text}</p>
         </div>
       )}
       {state.status === "unavailable" && (
-        <p className="text-sm text-[#56657A]">AI coaching isn&apos;t set up on this server yet. Moves are still graded by the engine.</p>
+        <p className="text-sm text-slate-400">AI coaching isn&apos;t set up on this server yet. Moves are still graded by the engine.</p>
       )}
       {state.status === "error" && (
-        <p className="text-sm text-[#9E2A21]">
+        <p className="text-sm text-rose-300">
           {state.message}{" "}
           <button type="button" onClick={onLoad} className="font-semibold underline underline-offset-2">
             Retry
@@ -180,17 +180,17 @@ function DrillCard({ drill, onSolved }: { drill: Drill; onSolved: (id: number) =
   const side = new Chess(drill.fen_before).turn() === "w" ? "White" : "Black";
 
   return (
-    <article className="rounded-[18px] border border-[#D5DCE4] bg-white p-4 sm:p-6">
+    <article className="rounded-[18px] border border-slate-700 bg-[#111A2E] p-4 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide ring-1 ${KIND_STYLE[drill.classification] ?? KIND_STYLE.MISTAKE}`}>
           {drill.classification}
         </span>
-        <span className="rounded-full bg-[#EEF1F4] px-2 py-0.5 text-[11px] font-bold tracking-wide text-[#56657A] ring-1 ring-[#8593A6]/40">
+        <span className="rounded-full bg-slate-800/60 px-2 py-0.5 text-[11px] font-bold tracking-wide text-slate-400 ring-1 ring-slate-500/40">
           {drill.phase.toUpperCase()}
         </span>
-        {drill.opening && <span className="text-sm text-[#56657A]">{drill.opening}</span>}
+        {drill.opening && <span className="text-sm text-slate-400">{drill.opening}</span>}
         {solved && (
-          <span className="rounded-full bg-[#E3F2E9] px-2 py-0.5 text-[11px] font-bold tracking-wide text-[#1F7A4D] ring-1 ring-[#1F7A4D]/40">
+          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold tracking-wide text-emerald-400 ring-1 ring-[#1F7A4D]/40">
             SOLVED
           </span>
         )}
@@ -206,13 +206,13 @@ function DrillCard({ drill, onSolved }: { drill: Drill; onSolved: (id: number) =
         </div>
         <div>
           <p aria-live="polite" className={`rounded-[10px] p-3 text-sm leading-relaxed ${
-            tone === "good" ? "bg-[#E3F2E9] text-[#1F7A4D]"
-            : tone === "bad" ? "bg-[#FBE4E2] text-[#9E2A21]"
-            : "bg-[#F2F4F6] text-[#3B4B62]"
+            tone === "good" ? "bg-emerald-500/15 text-emerald-400"
+            : tone === "bad" ? "bg-rose-500/15 text-rose-300"
+            : "bg-[#0B1120] text-slate-300"
           }`}>
             {busy ? "Checking..." : msg}
           </p>
-          <p className="mt-2 text-sm text-[#56657A]">Attempts on this drill: {tries}</p>
+          <p className="mt-2 text-sm text-slate-400">Attempts on this drill: {tries}</p>
           {pendingPromo && !solved && (
             <div className="mt-2" role="group" aria-label="Choose promotion piece">
               <p className="text-sm font-semibold">Promote to:</p>
@@ -236,7 +236,7 @@ function DrillCard({ drill, onSolved }: { drill: Drill; onSolved: (id: number) =
                         setPendingPromo(null);
                         submitUci(uci, pendingPromo.from, pendingPromo.to, fen);
                       }}
-                      className="rounded-[10px] border border-[#D5DCE4] px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] disabled:opacity-60"
+                      className="rounded-[10px] border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 disabled:opacity-60"
                     >
                       {p.label}
                     </button>
@@ -248,7 +248,7 @@ function DrillCard({ drill, onSolved }: { drill: Drill; onSolved: (id: number) =
                     setTone("info");
                     setMsg("Promotion cancelled. Find the best move.");
                   }}
-                  className="rounded-[10px] px-3 py-1.5 text-sm font-semibold text-[#56657A] hover:text-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+                  className="rounded-[10px] px-3 py-1.5 text-sm font-semibold text-slate-400 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
                 >
                   Cancel
                 </button>
@@ -259,22 +259,22 @@ function DrillCard({ drill, onSolved }: { drill: Drill; onSolved: (id: number) =
             <button
               type="button"
               onClick={loadReveal}
-              className="mt-3 rounded-[10px] border border-[#D5DCE4] px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+              className="mt-3 rounded-[10px] border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
             >
               Need a hint?
             </button>
           )}
           {!solved && reveal.status !== "idle" && (
             <div className="mt-3">
-              <div aria-live="polite" className="rounded-[10px] border border-[#D5DCE4] bg-white p-3">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-[#56657A]">Stockfish&apos;s best move</p>
+              <div aria-live="polite" className="rounded-[10px] border border-slate-700 bg-[#111A2E] p-3">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Stockfish&apos;s best move</p>
                 <p className="mt-1 text-sm">
-                  <span className="font-mono text-base font-bold text-[#13233A]">{drill.best_san ?? "—"}</span>
+                  <span className="font-mono text-base font-bold text-slate-100">{drill.best_san ?? "—"}</span>
                   {drill.pv_sans && drill.pv_sans.length > 1 && (
-                    <span className="text-[#56657A]"> (line: {drill.pv_sans.join(" ")})</span>
+                    <span className="text-slate-400"> (line: {drill.pv_sans.join(" ")})</span>
                   )}
                 </p>
-                <p className="mt-1 text-xs text-[#56657A]">Play it on the board to finish this drill.</p>
+                <p className="mt-1 text-xs text-slate-400">Play it on the board to finish this drill.</p>
               </div>
               <CoachingBox title="Coach's explanation" idleLabel="Explain this move" state={reveal} onLoad={loadReveal} />
             </div>
@@ -284,7 +284,7 @@ function DrillCard({ drill, onSolved }: { drill: Drill; onSolved: (id: number) =
               <p className="text-sm">
                 Best line: <span className="font-mono font-semibold">{drill.best_san ?? "—"}</span>
                 {drill.pv_sans && drill.pv_sans.length > 1 && (
-                  <span className="text-[#56657A]"> ({drill.pv_sans.join(" ")})</span>
+                  <span className="text-slate-400"> ({drill.pv_sans.join(" ")})</span>
                 )}
               </p>
               <CoachingBox
@@ -294,7 +294,7 @@ function DrillCard({ drill, onSolved }: { drill: Drill; onSolved: (id: number) =
                 onLoad={loadReveal}
               />
               <p className="mt-2 text-sm">
-                <Link href={`/games/${drill.game_id}`} className="font-semibold text-[#13233A] underline underline-offset-2">
+                <Link href={`/games/${drill.game_id}`} className="font-semibold text-slate-100 underline underline-offset-2">
                   Review source game →
                 </Link>
               </p>
@@ -318,10 +318,10 @@ function DrillList({ initial }: { initial: { drills: Drill[]; total: number } })
 
   if (drills.length === 0) {
     return (
-      <div className="rounded-[12px] border border-[#D5DCE4] bg-white p-5">
+      <div className="rounded-[12px] border border-slate-700 bg-[#111A2E] p-5">
         <p className="font-semibold">All drills solved — nice work</p>
-        <p className="mt-1 text-sm text-[#56657A]">
-          <Link href="/games" className="font-semibold text-[#13233A] underline underline-offset-2">Analyze more games</Link> to generate new drills.
+        <p className="mt-1 text-sm text-slate-400">
+          <Link href="/games" className="font-semibold text-slate-100 underline underline-offset-2">Analyze more games</Link> to generate new drills.
         </p>
       </div>
     );
@@ -341,7 +341,7 @@ function DrillList({ initial }: { initial: { drills: Drill[]; total: number } })
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-[#56657A]" aria-live="polite">
+        <p className="text-sm text-slate-400" aria-live="polite">
           Drill {safeIndex + 1} of {drills.length} ·{" "}
           {drills.every((d) => d.solved) ? "all solved — nice work." : "worst mistakes first."}
         </p>
@@ -350,7 +350,7 @@ function DrillList({ initial }: { initial: { drills: Drill[]; total: number } })
             type="button"
             onClick={goPrev}
             disabled={safeIndex === 0}
-            className="rounded-[10px] border border-[#D5DCE4] px-4 py-2 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-[10px] border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 disabled:cursor-not-allowed disabled:opacity-40"
           >
             ← Prev
           </button>
@@ -358,7 +358,7 @@ function DrillList({ initial }: { initial: { drills: Drill[]; total: number } })
             type="button"
             onClick={goNext}
             disabled={safeIndex >= drills.length - 1}
-            className="rounded-[10px] bg-[#13233A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A] disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-[10px] bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Next →
           </button>
@@ -370,7 +370,7 @@ function DrillList({ initial }: { initial: { drills: Drill[]; total: number } })
           type="button"
           onClick={goPrev}
           disabled={safeIndex === 0}
-          className="rounded-[10px] border border-[#D5DCE4] px-4 py-2 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-[10px] border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 disabled:cursor-not-allowed disabled:opacity-40"
         >
           ← Prev drill
         </button>
@@ -378,7 +378,7 @@ function DrillList({ initial }: { initial: { drills: Drill[]; total: number } })
           type="button"
           onClick={goNext}
           disabled={safeIndex >= drills.length - 1}
-          className="rounded-[10px] bg-[#13233A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A] disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-[10px] bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {safeIndex >= drills.length - 1 ? "Last drill" : "Next drill →"}
         </button>
@@ -410,9 +410,9 @@ export default function TrainingClient() {
 
   if (state === "idle") {
     return (
-      <div className="rounded-[12px] border border-[#D5DCE4] bg-white p-5">
+      <div className="rounded-[12px] border border-slate-700 bg-[#111A2E] p-5">
         <p className="font-semibold">Ready to train on your mistakes?</p>
-        <p className="mt-1 text-sm text-[#56657A]">Drills are generated from your analyzed games — worst blunders first.</p>
+        <p className="mt-1 text-sm text-slate-400">Drills are generated from your analyzed games — worst blunders first.</p>
         <button
           type="button"
           onClick={() => load(showSolved)}
@@ -424,11 +424,11 @@ export default function TrainingClient() {
     );
   }
   if (state === "loading") {
-    return <p className="text-[#56657A]" aria-live="polite">Generating personalized drills...</p>;
+    return <p className="text-slate-400" aria-live="polite">Generating personalized drills...</p>;
   }
   if (state === "error") {
     return (
-      <p role="alert" className="text-sm font-medium text-[#9E2A21]">
+      <p role="alert" className="text-sm font-medium text-rose-300">
         {error}{" "}
         <button type="button" onClick={() => load(showSolved)} className="underline underline-offset-2">
           Retry
@@ -438,10 +438,10 @@ export default function TrainingClient() {
   }
   if (!data || data.drills.length === 0) {
     return (
-      <div className="rounded-[12px] border border-[#D5DCE4] bg-white p-5">
+      <div className="rounded-[12px] border border-slate-700 bg-[#111A2E] p-5">
         <p className="font-semibold">No drills yet</p>
-        <p className="mt-1 text-sm text-[#56657A]">
-          <Link href="/games" className="font-semibold text-[#13233A] underline underline-offset-2">Analyze more games</Link>{" "}
+        <p className="mt-1 text-sm text-slate-400">
+          <Link href="/games" className="font-semibold text-slate-100 underline underline-offset-2">Analyze more games</Link>{" "}
           to generate drills from your mistakes.
         </p>
       </div>
@@ -453,7 +453,7 @@ export default function TrainingClient() {
         <button
           type="button"
           onClick={() => { setShowSolved((s) => !s); setState("idle"); setData(null); }}
-          className="rounded-[10px] border border-[#D5DCE4] px-3 py-1.5 text-sm font-semibold text-[#13233A] hover:border-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+          className="rounded-[10px] border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
         >
           {showSolved ? "Hide solved (reload)" : "Show solved (reload)"}
         </button>

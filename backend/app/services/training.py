@@ -1,7 +1,7 @@
 """US-009: drills generated from the user's own flagged moves.
 
-- Source: done analyses, is_user_move=True, classification set, best_uci set.
-- Severity order: BLUNDER > MISTAKE > INACCURACY (worst first; ties -> newer game).
+- Source: done analyses, is_user_move=True, negative classification, best_uci set.
+- Severity order: BLUNDER > MISS > MISTAKE > INACCURACY (worst first; ties -> newer game).
 - Cleanup: drills whose MoveAnalysis vanished (re-analysis) are deleted.
 - Attempt grading: legal-move check via python-chess + UCI match (promotion-aware).
 """
@@ -17,7 +17,10 @@ from app.schemas.training import DrillOut
 from app.services.explanations import ground_position
 from app.services.weaknesses import phase_for_ply
 
-SEVERITY_RANK = {"BLUNDER": 0, "MISTAKE": 1, "INACCURACY": 2}
+SEVERITY_RANK = {"BLUNDER": 0, "MISS": 1, "MISTAKE": 2, "INACCURACY": 3}
+# Game Review also tags positive moves (BEST/BRILLIANT/...); drills must only
+# come from the negative classes, or "train on my mistakes" fills with good moves.
+DRILL_CLASSES = ("BLUNDER", "MISS", "MISTAKE", "INACCURACY")
 MAX_DRILLS = 50
 
 
@@ -36,7 +39,7 @@ def sync_drills(db: Session, user_id: int) -> int:
         .filter(
             MoveAnalysis.analysis_id.in_(aids),
             MoveAnalysis.is_user_move.is_(True),
-            MoveAnalysis.classification.is_not(None),
+            MoveAnalysis.classification.in_(DRILL_CLASSES),
             MoveAnalysis.best_uci.is_not(None),
         )
         .all()

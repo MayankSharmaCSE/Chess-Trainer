@@ -29,8 +29,8 @@ function validate(mode: Mode, fields: { username: string; identifier: string; em
 }
 
 const inputCls = (invalid: boolean) =>
-  `w-full rounded-[10px] border bg-white px-3.5 py-2.5 text-[15px] text-[#13233A] placeholder:text-[#8593A6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A] ${
-    invalid ? "border-[#C8372D]" : "border-[#D5DCE4] hover:border-[#8593A6]"
+  `w-full rounded-[10px] border bg-[#111A2E] px-3.5 py-2.5 text-[15px] text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 ${
+    invalid ? "border-[#C8372D]" : "border-slate-700 hover:border-slate-600"
   }`;
 
 export default function AuthForm({ mode }: { mode: Mode }) {
@@ -94,7 +94,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   return (
     <form onSubmit={onSubmit} noValidate aria-describedby="auth-status">
       {justReset && (
-        <p role="status" className="mb-4 rounded-[10px] border border-[#BFD8C6] bg-[#EEF7F0] px-3.5 py-2.5 text-sm font-medium text-[#1F5130]">
+        <p role="status" className="mb-4 rounded-[10px] border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-200">
           Password updated. Log in with your new password.
         </p>
       )}
@@ -107,7 +107,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             aria-invalid={!!errors.username} aria-describedby={errors.username ? "username-err" : undefined}
             className={`mt-1.5 ${inputCls(!!errors.username)}`} placeholder="carlsen_fan"
           />
-          {errors.username && <p id="username-err" className="mt-1.5 text-sm text-[#9E2A21]">{errors.username}</p>}
+          {errors.username && <p id="username-err" className="mt-1.5 text-sm text-rose-300">{errors.username}</p>}
 
           <label htmlFor="email" className="mt-4 block text-sm font-semibold">Email</label>
           <input
@@ -116,7 +116,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             aria-invalid={!!errors.email} aria-describedby={errors.email ? "email-err" : undefined}
             className={`mt-1.5 ${inputCls(!!errors.email)}`} placeholder="you@example.com"
           />
-          {errors.email && <p id="email-err" className="mt-1.5 text-sm text-[#9E2A21]">{errors.email}</p>}
+          {errors.email && <p id="email-err" className="mt-1.5 text-sm text-rose-300">{errors.email}</p>}
         </>
       ) : (
         <>
@@ -127,7 +127,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             aria-invalid={!!errors.identifier} aria-describedby={errors.identifier ? "identifier-err" : undefined}
             className={`mt-1.5 ${inputCls(!!errors.identifier)}`} placeholder="carlsen_fan"
           />
-          {errors.identifier && <p id="identifier-err" className="mt-1.5 text-sm text-[#9E2A21]">{errors.identifier}</p>}
+          {errors.identifier && <p id="identifier-err" className="mt-1.5 text-sm text-rose-300">{errors.identifier}</p>}
         </>
       )}
 
@@ -136,7 +136,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         {mode === "login" && (
           <Link
             href="/forgot-password"
-            className="rounded-[6px] text-sm font-semibold text-[#13233A] underline underline-offset-2 hover:text-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+            className="rounded-[6px] text-sm font-semibold text-slate-100 underline underline-offset-2 hover:text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
           >
             Forgot password?
           </Link>
@@ -153,29 +153,29 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         <button
           type="button" onClick={() => setShowPw((v) => !v)}
           aria-pressed={showPw}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[8px] px-2.5 py-1 text-sm font-semibold text-[#56657A] hover:text-[#13233A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#13233A]"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[8px] px-2.5 py-1 text-sm font-semibold text-slate-400 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
         >
           {showPw ? "Hide" : "Show"}
         </button>
       </div>
-      {errors.password && <p id="password-err" className="mt-1.5 text-sm text-[#9E2A21]">{errors.password}</p>}
+      {errors.password && <p id="password-err" className="mt-1.5 text-sm text-rose-300">{errors.password}</p>}
 
-      <p id="auth-status" role="status" aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm font-medium text-[#9E2A21]">
+      <p id="auth-status" role="status" aria-live="polite" className="mt-4 min-h-[1.25rem] text-sm font-medium text-rose-300">
         {status}
       </p>
 
       <button
         type="submit" disabled={pending}
-        className="mt-2 w-full rounded-[10px] bg-[#13233A] px-5 py-3 text-[16px] font-semibold text-white hover:bg-[#223857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13233A] disabled:opacity-60"
+        className="mt-2 w-full rounded-[10px] bg-emerald-500 px-5 py-3 text-[16px] font-bold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-60"
       >
         {pending ? (mode === "signup" ? "Creating account..." : "Signing in...") : mode === "signup" ? "Create account" : "Log in"}
       </button>
 
-      <p className="mt-4 text-center text-sm text-[#56657A]">
+      <p className="mt-4 text-center text-sm text-slate-400">
         {mode === "signup" ? (
-          <>Already have an account? <Link href="/login" className="font-semibold text-[#13233A] underline underline-offset-2">Log in</Link></>
+          <>Already have an account? <Link href="/login" className="font-semibold text-slate-100 underline underline-offset-2">Log in</Link></>
         ) : (
-          <>New here? <Link href="/signup" className="font-semibold text-[#13233A] underline underline-offset-2">Create an account</Link></>
+          <>New here? <Link href="/signup" className="font-semibold text-slate-100 underline underline-offset-2">Create an account</Link></>
         )}
       </p>
     </form>

@@ -138,11 +138,13 @@ def _call_provider(system: str, user: str) -> str:
     return complete(system, user)[0]
 
 
-def complete(system: str, user: str) -> tuple[str, str | None]:
+def complete(system: str, user: str, max_tokens: int | None = None) -> tuple[str, str | None]:
     """Chat Completions call -> (reply text, model that actually answered).
 
-    Shared by coaching and the live health check so both send identical
-    settings. Raises on transport/API errors and on empty replies.
+    Shared by coaching, the review AI coach and the live health check so all
+    send identical settings. `max_tokens` overrides the (small) drill default
+    for callers that need longer structured replies. Raises on transport/API
+    errors and on empty replies.
     """
     payload = {
         "model": LLM_MODEL,
@@ -151,7 +153,7 @@ def complete(system: str, user: str) -> tuple[str, str | None]:
             {"role": "user", "content": user},
         ],
         "temperature": 0.2,
-        "max_tokens": LLM_MAX_TOKENS,
+        "max_tokens": max_tokens or LLM_MAX_TOKENS,
     }
     if LLM_REASONING_EFFORT:
         payload["reasoning_effort"] = LLM_REASONING_EFFORT
