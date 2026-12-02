@@ -32,6 +32,7 @@ from app.core.config import (
 )
 from app.models.analysis import MoveAnalysis
 from app.models.game import Game
+from app.services import position_facts
 from app.services.explanations import explain_move, mistake_line
 
 # WARNING+ reaches the uvicorn terminal (Python's last-resort handler), so a
@@ -56,6 +57,12 @@ STRICT GROUNDING RULES
    in one line.
 5. Second person ("you", "your"). Beginner-friendly words, no engine jargon
    like "centipawns" or "MultiPV". Say "about half a pawn better", not "+50cp".
+6. Moves marked OPPONENT are never yours. Say "your opponent plays ..." for
+   them, and never tell the player to make one.
+7. Name a piece on a square only if the evidence lists it there. Say why your
+   move fell short using the moves listed under WHAT HAPPENS AFTER THE MOVE
+   YOU PLAYED. If they don't show a clear reason, say what the best move did
+   that yours didn't.
 
 FORMAT
 - HINT: exactly 2 lines. Line 1: theme/observation. Line 2: guiding question.
@@ -79,6 +86,9 @@ RULES_SOURCE = "rules-v1"
 LLM_SOURCE = "llm"
 NOT_CONFIGURED_DETAIL = "AI coaching not configured"
 MAX_TEXT_LEN = 1200
+# Bump when the prompt, evidence or checks change: coaching cached under an
+# older version is regenerated on the next request instead of served forever.
+COACHING_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -109,6 +119,7 @@ def build_user_message(
     eval_before: str = "unknown",
     eval_after: str = "unknown",
     lang: str = "ENGLISH",
+    facts: "position_facts.Facts | None" = None,
 ) -> str:
     """Build the evidence message, following the Option B template line for line.
 
@@ -127,6 +138,8 @@ def build_user_message(
         lines.append(f"BEST MOVE: {best_san or 'unknown'}")
         if pv_sans:
             lines.append(f"PRINCIPAL VARIATION: {' '.join(pv_sans)}")
+        if facts is not None:
+            lines.extend(position_facts.describe(facts))
     lines.append(f"EVAL SWING: {eval_before} -> {eval_after} (from your side)")
     if lang.upper() == "HINDI":
         lines.append("LANG=HINDI")
@@ -296,27 +309,36 @@ def get_coaching(
     eval_before: str = "unknown",
     eval_after: str = "unknown",
     lang: str = "ENGLISH",
+    reply_sans: list[str] | None = None,
 ) -> CoachingResult:
     """LLM text when configured + valid; otherwise `fallback` tagged rules-v1."""
     if not is_configured():
         return CoachingResult(fallback, RULES_SOURCE, cacheable=False)
+    facts = None
+    if level == "reveal":
+        facts = position_facts.build(fen_before, played_san, pv_sans or ([best_san] if best_san else []), reply_sans)
     user = build_user_message(
         level=level, fen_before=fen_before, side_to_move=side_to_move,
         played_san=played_san, classification=classification, cp_loss=cp_loss,
         phase=phase, opening=opening, best_san=best_san, pv_sans=pv_sans,
-        eval_before=eval_before, eval_after=eval_after, lang=lang,
+        eval_before=eval_before, eval_after=eval_after, lang=lang, facts=facts,
     )
-    # Hint spoiler -> discard straight away; reveal missing the move -> one retry.
+    # Hint spoiler -> discard straight away; a reveal that misses the move or
+    # contradicts the board -> one retry that says what was wrong.
     max_calls = 2 if level == "reveal" else 1
+    prompt = user
     try:
         for attempt in range(1, max_calls + 1):
-            text = _call_provider(SYSTEM_PROMPT, user)
-            if _valid(text, level, best_san, best_uci):
+            text = _call_provider(SYSTEM_PROMPT, prompt)
+            errors = position_facts.find_errors(text, facts) if facts else []
+            if _valid(text, level, best_san, best_uci) and not errors:
                 return CoachingResult(text, LLM_SOURCE, cacheable=True)
+            why = "spoiler check" if level == "hint" else ("; ".join(errors[:4]) or "best-move check")
             logger.warning(
-                "AI coaching %s reply rejected (%s check, call %d/%d): %r",
-                level, "spoiler" if level == "hint" else "best-move", attempt, max_calls, text[:200],
+                "AI coaching %s reply rejected (%s, call %d/%d): %r",
+                level, why, attempt, max_calls, text[:200],
             )
+            prompt = f"{user}\nYOUR LAST REPLY WAS REJECTED: {why}. Name the best move and write it again without that error."
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
         if isinstance(e, httpx.HTTPStatusError):
             why = f"HTTP {e.response.status_code} from {LLM_BASE_URL}: {e.response.text[:200]}"

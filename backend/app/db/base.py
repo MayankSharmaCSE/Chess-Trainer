@@ -45,6 +45,7 @@ ADDITIVE_COLUMNS: dict[str, list[str]] = {
         "coaching_hint_source",
         "coaching_reveal",
         "coaching_reveal_source",
+        "coaching_version",
     ],
     "endgame_attempts": [
         "session_id",

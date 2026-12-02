@@ -46,6 +46,8 @@ class TrainingDrill(Base):
     coaching_hint_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     coaching_reveal: Mapped[str | None] = mapped_column(Text, nullable=True)
     coaching_reveal_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # coaching.COACHING_VERSION the cached text was made under (NULL = version 1).
+    coaching_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 

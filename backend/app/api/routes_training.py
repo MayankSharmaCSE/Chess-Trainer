@@ -90,7 +90,7 @@ def coaching(
 
     cached_text = drill.coaching_reveal if reveal else drill.coaching_hint
     cached_source = drill.coaching_reveal_source if reveal else drill.coaching_hint_source
-    if cached_text:
+    if cached_text and drill.coaching_version == coaching_svc.COACHING_VERSION:
         return CoachingOut(
             level=body.level, text=cached_text, source=cached_source or coaching_svc.RULES_SOURCE
         )
@@ -104,6 +104,14 @@ def coaching(
     move = db.get(MoveAnalysis, drill.move_analysis_id)
     game = db.get(Game, drill.game_id)
     white_to_move = chess.Board(drill.fen_before).turn == chess.WHITE
+    # The opponent's best line after the mistake = the engine's line for the
+    # next ply. It shows why the played move was worse.
+    reply = (
+        db.query(MoveAnalysis)
+        .filter(MoveAnalysis.analysis_id == move.analysis_id, MoveAnalysis.ply == move.ply + 1)
+        .first()
+        if move else None
+    )
     result = coaching_svc.get_coaching(
         level=body.level,
         fallback=coaching_svc.rules_fallback(
@@ -119,8 +127,14 @@ def coaching(
         eval_before=_fmt_pov(move.eval_before_cp, move.mate_before, white_to_move) if move else "unknown",
         eval_after=_fmt_pov(move.eval_after_cp, move.mate_after, white_to_move) if move else "unknown",
         lang=body.lang,
+        reply_sans=(reply.pv_sans or ([reply.best_san] if reply.best_san else None)) if reply else None,
     )
     if result.cacheable:
+        if drill.coaching_version != coaching_svc.COACHING_VERSION:
+            # Both levels share one version: drop anything older.
+            drill.coaching_hint = drill.coaching_hint_source = None
+            drill.coaching_reveal = drill.coaching_reveal_source = None
+            drill.coaching_version = coaching_svc.COACHING_VERSION
         if reveal:
             drill.coaching_reveal, drill.coaching_reveal_source = result.text, result.source
         else:
