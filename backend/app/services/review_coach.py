@@ -19,7 +19,6 @@ cached so the UI's Retry button hits the provider again.
 import hashlib
 import json
 import logging
-import math
 import re
 
 import chess
@@ -28,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.models.analysis import GameAnalysis, GameSummary, MoveAnalysis, MoveExplanation
 from app.models.game import Game
-from app.services import coaching
+from app.services import accuracy, coaching
 from app.services.explanations import explain_move, fmt_cp, ground_position, mistake_line
 
 logger = logging.getLogger("chesslens.review_coach")
@@ -343,15 +342,6 @@ def _save_explanation(
 
 # ------------------------------------------------------------------ summary
 
-def _accuracy(losses: list[int]) -> float | None:
-    if not losses:
-        return None
-    mean = sum(max(0, l) for l in losses) / len(losses)
-    if mean <= 0:
-        return 99.5
-    return round(max(5.0, min(100.0, 103.1668 * math.exp(-0.00435 * mean) - 3.1669)), 1)
-
-
 def _phase(ply: int) -> str:
     return "Opening" if ply <= 20 else "Middlegame" if ply <= 60 else "Endgame"
 
@@ -373,23 +363,27 @@ def compute_highlights(moves: list[MoveAnalysis]) -> dict:
     critical = max(moves, key=lambda x: x.cp_loss) if moves else None
     brilliant = next((m for m in moves if m.classification == "BRILLIANT"), None)
     great = next((m for m in moves if m.classification == "GREAT"), None)
+    # Accuracy/ACPL come from the win-probability model over the stored
+    # White-POV evals (see services/accuracy), never from raw cp_loss, which
+    # carries a 100_000 cp sentinel for mate swings.
+    scores = accuracy.score_stored_moves(moves)
+    w_scores = [s for s in scores if s.white]
+    b_scores = [s for s in scores if not s.white]
     phases = {}
     for name in ("Opening", "Middlegame", "Endgame"):
-        w = [m.cp_loss for m in white if _phase(m.ply) == name]
-        b = [m.cp_loss for m in black if _phase(m.ply) == name]
-        phases[name] = {"white_accuracy": _accuracy(w), "black_accuracy": _accuracy(b),
+        w = [s for s in w_scores if _phase(s.ply) == name]
+        b = [s for s in b_scores if _phase(s.ply) == name]
+        phases[name] = {"white_accuracy": accuracy.aggregate(w), "black_accuracy": accuracy.aggregate(b),
                         "white_moves": len(w), "black_moves": len(b)}
     return {
         "white_worst": worst(white),
         "black_worst": worst(black),
         "critical": None if critical is None else {"ply": critical.ply, "san": critical.played_san, "cp_loss": critical.cp_loss},
         "best_tactic": ref(brilliant or great),
-        "accuracy": {"white": _accuracy([m.cp_loss for m in white]), "black": _accuracy([m.cp_loss for m in black])},
-        "acpl": {
-            "white": round(sum(max(0, m.cp_loss) for m in white) / len(white), 1) if white else None,
-            "black": round(sum(max(0, m.cp_loss) for m in black) / len(black), 1) if black else None,
-        },
+        "accuracy": {"white": accuracy.aggregate(w_scores), "black": accuracy.aggregate(b_scores)},
+        "acpl": {"white": accuracy.acpl(w_scores), "black": accuracy.acpl(b_scores)},
         "phases": phases,
+        "accuracy_model": accuracy.MODEL_VERSION,
     }
 
 
@@ -472,7 +466,12 @@ def get_summary(
     """AI game summary grounded in the stored analysis; cached per version."""
     hi = compute_highlights(moves)
     cached = db.query(GameSummary).filter(GameSummary.game_id == game.id).first()
-    if cached is not None and not refresh and cached.analysis_version == analysis.version:
+    # Summaries cached under an older accuracy model quoted wrong numbers
+    # (e.g. 5% from the mate-sentinel bug): regenerate those.
+    if (
+        cached is not None and not refresh and cached.analysis_version == analysis.version
+        and (cached.highlights or {}).get("accuracy_model") == accuracy.MODEL_VERSION
+    ):
         return {
             "source": cached.source, "sections": cached.sections, "highlights": cached.highlights,
             "ai_available": True, "ai_error": None,
