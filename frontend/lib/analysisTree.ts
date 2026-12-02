@@ -58,9 +58,152 @@ export function pathForPly(ply: number): number[] {
   return Array<number>(Math.max(0, ply)).fill(0);
 }
 
-/** True when `path` is exactly the original mainline (no experiments). */
-export function onMainline(path: number[]): boolean {
-  return path.every((i) => i === 0);
+/** True when `path` is exactly the original mainline (no experiments).
+ *  Pass the game length: moves played after the game's last move are a
+ *  variation even though they hang off child index 0. */
+export function onMainline(path: number[], total = Infinity): boolean {
+  return path.length <= total && path.every((i) => i === 0);
+}
+
+/** Immutable removal of the node at `path` (and its subtree). */
+export function removeAt(root: VNode, path: number[]): VNode {
+  if (path.length === 0) return root;
+  const [head, ...rest] = path;
+  if (rest.length === 0) return { ...root, children: root.children.filter((_, i) => i !== head) };
+  return { ...root, children: root.children.map((c, i) => (i === head ? removeAt(c, rest) : c)) };
+}
+
+/** Immutable insert of `child` as child number `index` of the node at `parentPath`. */
+export function insertAt(root: VNode, parentPath: number[], index: number, child: VNode): VNode {
+  if (parentPath.length === 0) {
+    const children = root.children.slice();
+    children.splice(Math.min(index, children.length), 0, child);
+    return { ...root, children };
+  }
+  const [head, ...rest] = parentPath;
+  return { ...root, children: root.children.map((c, i) => (i === head ? insertAt(c, rest, index, child) : c)) };
+}
+
+export function pathExists(root: VNode, path: number[]): boolean {
+  let n: VNode | undefined = root;
+  for (const i of path) {
+    n = n?.children[i];
+    if (!n) return false;
+  }
+  return true;
+}
+
+/** Follow first children from `path` to the end of that line. */
+export function lineEnd(root: VNode, path: number[]): number[] {
+  const out = path.slice();
+  let n = nodeAt(root, path);
+  while (n.children.length) {
+    out.push(0);
+    n = n.children[0];
+  }
+  return out;
+}
+
+/** SANs of every move from the root to `path`. */
+export function sansAlong(root: VNode, path: number[]): string[] {
+  const out: string[] = [];
+  let n = root;
+  for (const i of path) {
+    n = n.children[i];
+    if (n.san) out.push(n.san);
+  }
+  return out;
+}
+
+/** Nodes the user added (everything beyond the original game's mainline). */
+export function countUserNodes(root: VNode, total: number): number {
+  let count = 0;
+  const walk = (n: VNode, depth: number, onMain: boolean) => {
+    n.children.forEach((c, i) => {
+      const main = onMain && i === 0 && depth + 1 <= total;
+      if (!main) count++;
+      walk(c, depth + 1, main);
+    });
+  };
+  walk(root, 0, true);
+  return count;
+}
+
+/** Number of separate variations (branch heads off any line). */
+export function countVariations(root: VNode, total: number): number {
+  let count = 0;
+  const walk = (n: VNode, depth: number, onMain: boolean) => {
+    n.children.forEach((c, i) => {
+      const main = onMain && i === 0 && depth + 1 <= total;
+      if (!main && (i > 0 || onMain)) count++;
+      walk(c, depth + 1, main);
+    });
+  };
+  walk(root, 0, true);
+  return count;
+}
+
+/* ------------------------------------------------ persistence ------------- */
+
+/** Compact saved form: SAN + children. FENs are recomputed (and moves
+ *  re-validated with chess.js) on restore, so a stale or tampered save can
+ *  never put an illegal position on the board. */
+export interface SavedNode {
+  s: string;
+  c?: SavedNode[];
+}
+
+export function serializeTree(root: VNode): SavedNode[] {
+  const ser = (n: VNode): SavedNode => (n.children.length ? { s: n.san ?? "", c: n.children.map(ser) } : { s: n.san ?? "" });
+  return root.children.map(ser);
+}
+
+/**
+ * Rebuild the tree from the original game plus a saved variation tree.
+ * The mainline always comes from `replay` (the PGN); saved moves are merged
+ * onto it by SAN and replayed with chess.js — anything illegal is dropped.
+ */
+export function restoreTree(replay: ReplayData, saved: SavedNode[], ChessCtor: new (fen: string) => { move(m: string): { san: string; from: string; to: string }; fen(): string }): VNode {
+  const merge = (node: VNode, kids: SavedNode[] | undefined): VNode => {
+    if (!kids?.length) return node;
+    const children = node.children.slice();
+    for (const k of kids) {
+      let idx = children.findIndex((c) => c.san === k.s);
+      if (idx === -1) {
+        try {
+          const c = new ChessCtor(node.fen);
+          const m = c.move(k.s);
+          children.push({ fen: c.fen(), san: m.san, mv: [m.from, m.to], children: [] });
+          idx = children.length - 1;
+        } catch {
+          continue; // illegal here: drop this branch
+        }
+      }
+      children[idx] = merge(children[idx], k.c);
+    }
+    return { ...node, children };
+  };
+  return merge(buildGameTree(replay), saved);
+}
+
+/* ------------------------------------------------ export ------------------ */
+
+/** PGN movetext for the line from the start of the game to `path`. */
+export function linePgn(root: VNode, path: number[]): string {
+  const parts: string[] = [];
+  let n = root;
+  let first = true;
+  for (const i of path) {
+    const parent = n;
+    n = n.children[i];
+    if (!n.san) continue;
+    const [, turn, , , , full] = parent.fen.split(" ");
+    if (turn === "w") parts.push(`${full}.`);
+    else if (first) parts.push(`${full}...`);
+    parts.push(n.san);
+    first = false;
+  }
+  return parts.join(" ");
 }
 
 /* ------------------------------------------------ key moments ------------- */

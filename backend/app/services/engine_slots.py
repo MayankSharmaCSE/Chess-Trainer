@@ -19,7 +19,7 @@ import os
 import threading
 import time
 from contextlib import contextmanager
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 MAX_PROCESSES = max(1, int(os.getenv("STOCKFISH_MAX_PROCESSES", "1")))
 # How long an interactive caller waits for a slot before giving up.
@@ -47,6 +47,36 @@ class EngineSlots:
                 self._waiting -= 1
         if not ok:
             raise EngineBusyError("Stockfish is busy; please retry in a moment.")
+
+    def acquire_unless(
+        self,
+        cancelled: Callable[[], bool],
+        timeout: float | None = SLOT_TIMEOUT_S,
+        poll_s: float = 0.05,
+    ) -> bool:
+        """Like acquire(), but give up as soon as `cancelled()` turns true.
+
+        Returns False when cancelled (no slot held), True once a slot is held.
+        The caller counts as waiting for the whole time, so a running analysis
+        still yields to it exactly as it does for acquire().
+        """
+        with self._lock:
+            self._waiting += 1
+        try:
+            deadline = None if timeout is None else time.monotonic() + timeout
+            while True:
+                if cancelled():
+                    return False
+                if self._sem.acquire(timeout=poll_s):
+                    if cancelled():  # superseded while the slot was being handed over
+                        self._sem.release()
+                        return False
+                    return True
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise EngineBusyError("Stockfish is busy; please retry in a moment.")
+        finally:
+            with self._lock:
+                self._waiting -= 1
 
     def release(self) -> None:
         self._sem.release()
