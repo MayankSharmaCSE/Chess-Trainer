@@ -142,7 +142,7 @@ export default function AnalysisDemo() {
       <div>
         <div className="flex gap-3">
           <div
-            className="relative w-4 shrink-0 overflow-hidden rounded-[4px] bg-[#1B2B42] ring-1 ring-slate-300/30"
+            className="relative w-4 shrink-0 overflow-hidden rounded-[4px] bg-slate-950 ring-1 ring-slate-600/60"
             role="meter"
             aria-label="Engine evaluation"
             aria-valuemin={0}
@@ -150,7 +150,7 @@ export default function AnalysisDemo() {
             aria-valuenow={Math.round(whitePct)}
             aria-valuetext={`Evaluation ${focus ? focus.evalBefore : formatEval(evalValue)} for White`}
           >
-            <div className="absolute inset-x-0 bottom-0 bg-slate-800/50 transition-[height] duration-500 motion-reduce:transition-none" style={{ height: `${whitePct}%` }} />
+            <div className="absolute inset-x-0 bottom-0 bg-slate-100 transition-[height] duration-500 motion-reduce:transition-none" style={{ height: `${whitePct}%` }} />
           </div>
           <div className="min-w-0 flex-1">
             <Board fen={fen} lastMove={lastMove} arrows={arrows} interactive={drill && !solved} hintSquare={drill && hint && !solved ? focus?.best.from : null} onMove={handleDrillMove} label={boardLabel} />
