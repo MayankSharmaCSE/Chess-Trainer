@@ -17,6 +17,9 @@ interface InteractiveBoardProps {
   playerColor?: "white" | "black";
   /** Squares to pulse-highlight (e.g. a hint's best move). */
   highlightSquares?: string[];
+  /** Analysis mode: allow moving whichever side is to move (both colours),
+   *  ignoring playerColor. Used by the Detailed Analysis workspace. */
+  freeMovement?: boolean;
 }
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
@@ -51,6 +54,7 @@ export default function InteractiveBoard({
   className = "",
   playerColor,
   highlightSquares,
+  freeMovement = false,
 }: InteractiveBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [draggedSquare, setDraggedSquare] = useState<string | null>(null);
@@ -65,7 +69,7 @@ export default function InteractiveBoard({
 
   const turn = game.turn(); // 'w' or 'b'
   const moverColor = playerColor ?? orientation;
-  const isTurn = (moverColor === "white" && turn === "w") || (moverColor === "black" && turn === "b");
+  const isTurn = freeMovement || (moverColor === "white" && turn === "w") || (moverColor === "black" && turn === "b");
 
   // Determine legal destination squares for currently selected or dragged piece
   const activeSquare = selectedSquare || draggedSquare;

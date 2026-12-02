@@ -54,6 +54,9 @@ interface ChessBoardProps {
   bestUci?: string | null;
   playedUci?: string | null;
   showBestArrow?: boolean;
+  /** Analysis workspace only: click/drag moves. Off by default (Review page). */
+  interactive?: boolean;
+  onMove?: (from: string, to: string) => void;
 }
 
 /** Review board: reuses the landing Board with orientation, class tint and best-move arrow. */
@@ -66,6 +69,8 @@ export default function ChessBoard({
   bestUci,
   playedUci,
   showBestArrow = true,
+  interactive = false,
+  onMove,
 }: ChessBoardProps) {
   const meta = classMeta(classification);
   const arrows: BoardArrow[] = [];
@@ -81,6 +86,9 @@ export default function ChessBoard({
       orientation={orientation}
       label={label}
       pieceSize="text-[clamp(24px,5.2vw,52px)]"
+      interactive={interactive}
+      draggablePieces={interactive}
+      onMove={onMove}
     />
   );
 }

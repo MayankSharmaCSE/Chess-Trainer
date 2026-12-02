@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 import { Chess, Square } from "chess.js";
 
 export interface BoardArrow {
@@ -25,6 +25,9 @@ interface BoardProps {
   orientation?: "white" | "black";
   /** Tint of the last-move highlight (defaults to the landing yellow). */
   lastMoveColor?: string;
+  /** Interactive boards only: also allow drag-and-drop of the side to move.
+   *  Off by default so every existing board renders and behaves unchanged. */
+  draggablePieces?: boolean;
 }
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
@@ -39,7 +42,8 @@ function center(sq: string, orientation: "white" | "black" = "white") {
   return { x: f + 0.5, y: 8 - r + 0.5 };
 }
 
-export default function Board({ fen, lastMove, arrows = [], interactive = false, hintSquare, onMove, label, showCoordinates = true, pieceSize = "text-[clamp(22px,5.4vw,46px)]", orientation = "white", lastMoveColor = "#F2C94C" }: BoardProps) {
+export default function Board({ fen, lastMove, arrows = [], interactive = false, hintSquare, onMove, label, showCoordinates = true, pieceSize = "text-[clamp(22px,5.4vw,46px)]", orientation = "white", lastMoveColor = "#F2C94C", draggablePieces = false }: BoardProps) {
+  const canDrag = interactive && draggablePieces;
   const [selected, setSelected] = useState<string | null>(null);
   const game = useMemo(() => new Chess(fen), [fen]);
   const rows = game.board();
@@ -82,6 +86,20 @@ export default function Board({ fen, lastMove, arrows = [], interactive = false,
               <Tag
                 key={sq}
                 {...(interactive ? { type: "button", onClick: () => handleClick(sq, own), "aria-label": `${sq}, ${pieceName}${isSel ? ", selected" : ""}` } : {})}
+                {...(canDrag
+                  ? {
+                      onDragOver: (e: DragEvent) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                      },
+                      onDrop: (e: DragEvent) => {
+                        e.preventDefault();
+                        const from = e.dataTransfer.getData("text/plain");
+                        setSelected(null);
+                        if (from && from !== sq) onMove?.(from, sq);
+                      },
+                    }
+                  : {})}
                 className={[
                   "relative flex items-center justify-center leading-none outline-none",
                   dark ? "bg-[#8FA094]" : "bg-[#E9ECE4]",
@@ -96,7 +114,17 @@ export default function Board({ fen, lastMove, arrows = [], interactive = false,
                 )}
                 {cell && (
                   <span
-                    className={`relative font-chesspieces ${pieceSize}`}
+                    draggable={canDrag && own ? true : undefined}
+                    onDragStart={
+                      canDrag && own
+                        ? (e) => {
+                            e.dataTransfer.setData("text/plain", sq);
+                            e.dataTransfer.effectAllowed = "move";
+                            setSelected(sq);
+                          }
+                        : undefined
+                    }
+                    className={`relative font-chesspieces ${pieceSize}${canDrag && own ? " cursor-grab active:cursor-grabbing" : ""}`}
                     style={
                       cell.color === "w"
                         ? { color: "#FFFFFF", WebkitTextStroke: "1.3px #13233A", textShadow: "0 1px 0 rgba(19,35,58,.25)" }

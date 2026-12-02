@@ -19,7 +19,7 @@ import MoveList from "./MoveList";
 import MoveExplanation from "./MoveExplanation";
 import EvaluationGraph from "./EvaluationGraph";
 import GameStatistics from "./GameStatistics";
-import AISummary from "./AISummary";
+import SummaryTabs from "./SummaryTabs";
 
 const ANALYSIS_DEPTH = 15;
 
@@ -381,7 +381,16 @@ export default function GameReview({ id }: { id: string }) {
       )}
 
       {analyzed && analysis && (
-        <AISummary key={analysis.version} gameId={id} onSelect={seek} />
+        <SummaryTabs
+          key={analysis.version}
+          gameId={id}
+          game={game}
+          replay={replay}
+          analysis={analysis}
+          analyzed={analyzed}
+          orientation={orientation}
+          onSelect={seek}
+        />
       )}
     </div>
   );

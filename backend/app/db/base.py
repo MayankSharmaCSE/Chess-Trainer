@@ -56,6 +56,9 @@ ADDITIVE_COLUMNS: dict[str, list[str]] = {
     "password_reset_tokens": [
         "sent_at",
     ],
+    "position_analyses": [
+        "coaching",
+    ],
 }
 
 
