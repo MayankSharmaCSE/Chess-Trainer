@@ -7,7 +7,6 @@ for cross-platform reliability, fast response times, and customizable bot streng
 from __future__ import annotations
 
 import logging
-import math
 import os
 import random
 import re
@@ -19,6 +18,7 @@ import chess
 import chess.pgn
 
 from app.core.config import ANALYSIS_MAX_DEPTH, STOCKFISH_PATH
+from app.services import accuracy as acc_model
 from app.services.engine_slots import slots
 from app.services.stockfish import resolve_binary
 
@@ -298,12 +298,16 @@ def classify_loss(cp_loss: int) -> str | None:
     return None
 
 
-def calculate_accuracy(mean_cp_loss: float) -> float:
-    """Compute standard chess accuracy percentage from mean centipawn loss."""
-    if mean_cp_loss <= 0:
-        return 99.5
-    acc = 103.1668 * math.exp(-0.00435 * mean_cp_loss) - 3.1669
-    return round(max(5.0, min(100.0, acc)), 1)
+def _to_white_pov(ev: dict[str, Any], white_to_move: bool) -> dict[str, Any]:
+    """UCI `info score` is side-to-move POV; the review pipeline is White POV."""
+    out = dict(ev)
+    if white_to_move:
+        return out
+    if out.get("score_cp") is not None:
+        out["score_cp"] = -out["score_cp"]
+    if out.get("mate_moves") is not None:
+        out["mate_moves"] = -out["mate_moves"]
+    return out
 
 
 def analyze_bot_game(
@@ -324,7 +328,6 @@ def analyze_bot_game(
         positions.append(board.copy())
 
     analysis_results: list[dict[str, Any]] = []
-    user_losses: list[int] = []
     counts = {"BLUNDER": 0, "MISTAKE": 0, "INACCURACY": 0}
 
     with StockfishUCIProcess() as engine:
@@ -332,7 +335,7 @@ def analyze_bot_game(
         evals: list[dict[str, Any]] = []
         for pos in positions:
             eval_info = engine.evaluate_position(pos.fen(), depth=depth)
-            evals.append(eval_info)
+            evals.append(_to_white_pov(eval_info, pos.turn == chess.WHITE))
 
     best_move_ply: int | None = None
     worst_move_ply: int | None = None
@@ -346,22 +349,22 @@ def analyze_bot_game(
         ev_before = evals[i]
         ev_after = evals[i + 1]
 
-        # Convert to mover perspective score
-        def _to_mover_val(ev: dict[str, Any]) -> int:
+        # Mover-POV values from the White-POV evals (mates -> +/-MATE_CP;
+        # mate 0 = side to move at that position is mated).
+        def _to_mover_val(ev: dict[str, Any], position_index: int) -> int:
             if ev["mate_moves"] is not None:
                 m = ev["mate_moves"]
-                w_wins = m > 0
+                w_wins = (position_index % 2 == 1) if m == 0 else m > 0
                 return MATE_CP if w_wins == mover_is_white else -MATE_CP
             cp = ev["score_cp"] or 0
             return cp if mover_is_white else -cp
 
-        val_before = _to_mover_val(ev_before)
-        val_after = _to_mover_val(ev_after)
+        val_before = _to_mover_val(ev_before, i)
+        val_after = _to_mover_val(ev_after, i + 1)
         cp_loss = max(0, val_before - val_after)
 
         cls = classify_loss(cp_loss)
         if is_user:
-            user_losses.append(cp_loss)
             if cls:
                 counts[cls] += 1
             if cp_loss > max_user_loss:
@@ -409,8 +412,18 @@ def analyze_bot_game(
             }
         )
 
-    mean_loss = (sum(user_losses) / len(user_losses)) if user_losses else 0.0
-    accuracy = calculate_accuracy(mean_loss) if user_losses else 85.0
+    # Accuracy + ACPL from the shared win-probability model (services/accuracy);
+    # raw cp_loss carries a MATE_CP sentinel and must not be averaged.
+    white_cps = [
+        acc_model.white_cp(ev.get("score_cp"), ev.get("mate_moves"), idx)
+        for idx, ev in enumerate(evals)
+    ]
+    user_white = user_color == "white"
+    user_scores = [s for s in acc_model.score_moves(white_cps) if s.white == user_white]
+    mean_loss = acc_model.acpl(user_scores) or 0.0
+    accuracy = acc_model.aggregate(user_scores)
+    if accuracy is None:
+        accuracy = 85.0
 
     # Best move SAN and worst move SAN
     best_move_san = None

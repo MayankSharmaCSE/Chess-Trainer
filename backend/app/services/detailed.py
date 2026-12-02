@@ -65,11 +65,16 @@ def _side(ply: int) -> str:
     return "White" if ply % 2 == 1 else "Black"
 
 
-def _mover_val(cp: int | None, mate: int | None, white: bool) -> int:
-    """White/mover-agnostic number: mates collapse to +/-MATE_CP for swing math."""
+def _mover_val(cp: int | None, mate: int | None, white: bool, position_index: int | None = None) -> int:
+    """Mover-POV number for swing math: mates collapse to +/-MATE_CP.
+
+    mate == 0 is checkmate on the board: the side to move (White on even
+    position indices) is the one mated. Engine candidate lines never carry
+    mate 0, so callers without a position index keep the old default.
+    """
     if mate is not None:
         if mate == 0:
-            white_wins = True  # mate already on the board: side-to-move is mated
+            white_wins = True if position_index is None else position_index % 2 == 1
         else:
             white_wins = mate > 0
         v = MATE_CP if white_wins else -MATE_CP
@@ -80,8 +85,9 @@ def _mover_val(cp: int | None, mate: int | None, white: bool) -> int:
 
 def _swing(m: MoveAnalysis) -> int:
     """Mover-perspective evaluation change caused by the move (cp, mates large)."""
-    before = _mover_val(m.eval_before_cp, m.mate_before, m.ply % 2 == 1)
-    after = _mover_val(m.eval_after_cp, m.mate_after, m.ply % 2 == 1)
+    white = m.ply % 2 == 1
+    before = _mover_val(m.eval_before_cp, m.mate_before, white, m.ply - 1)
+    after = _mover_val(m.eval_after_cp, m.mate_after, white, m.ply)
     return after - before
 
 
@@ -122,8 +128,8 @@ def detect_critical(moves: list[MoveAnalysis], cap: int = MAX_CRITICAL) -> list[
         if abs(swing) >= (ENDGAME_SWING_CP if m.ply > 60 else CRIT_SWING_CP):
             reasons.append("major evaluation swing")
             score += abs(swing)
-        before = _mover_val(m.eval_before_cp, m.mate_before, mover_white)
-        after = _mover_val(m.eval_after_cp, m.mate_after, mover_white)
+        before = _mover_val(m.eval_before_cp, m.mate_before, mover_white, m.ply - 1)
+        after = _mover_val(m.eval_after_cp, m.mate_after, mover_white, m.ply)
         if (before >= ADVANTAGE_FLIP_CP and after <= -ADVANTAGE_FLIP_CP) or (
             before <= -ADVANTAGE_FLIP_CP and after >= ADVANTAGE_FLIP_CP
         ):

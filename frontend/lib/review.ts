@@ -59,13 +59,84 @@ export function evalValue(cp: number | null, mate: number | null, hint = 1): num
   return cp ?? 0;
 }
 
-/** Same accuracy curve the backend uses (bot_engine.calculate_accuracy). */
-export function accuracyFromLosses(losses: number[]): number | null {
-  if (losses.length === 0) return null;
-  const mean = losses.reduce((s, l) => s + Math.max(0, l), 0) / losses.length;
-  if (mean <= 0) return 99.5;
-  const acc = 103.1668 * Math.exp(-0.00435 * mean) - 3.1669;
-  return Math.round(Math.max(5, Math.min(100, acc)) * 10) / 10;
+/*
+ * Accuracy — mirror of backend app/services/accuracy.py (keep in sync).
+ * Win-probability model over White-POV evals clamped to ±CP_CEILING; never
+ * averages raw cp_loss, which holds a 100_000 cp sentinel for mate swings.
+ */
+const CP_CEILING = 1000;
+const WIN_K = 0.00368208;
+
+/** White-POV clamped cp for the position reached after `positionIndex` plies. */
+export function whiteCp(cp: number | null, mate: number | null, positionIndex: number): number {
+  if (mate != null) {
+    // mate 0 = checkmate on the board: the side to move (White on even index) is mated.
+    if (mate === 0) return positionIndex % 2 === 0 ? -CP_CEILING : CP_CEILING;
+    return mate > 0 ? CP_CEILING : -CP_CEILING;
+  }
+  return Math.max(-CP_CEILING, Math.min(CP_CEILING, cp ?? 0));
+}
+
+export function winPercent(whiteCpValue: number): number {
+  const cp = Math.max(-CP_CEILING, Math.min(CP_CEILING, whiteCpValue));
+  return 50 + 50 * (2 / (1 + Math.exp(-WIN_K * cp)) - 1);
+}
+
+export function moveAccuracy(winBefore: number, winAfter: number): number {
+  const drop = winBefore - winAfter;
+  if (drop <= 0) return 100;
+  const raw = 103.1668100711649 * Math.exp(-0.04354415386753951 * drop) - 3.166924740191411 + 1;
+  return Math.max(0, Math.min(100, raw));
+}
+
+export interface MoveScore {
+  ply: number;
+  white: boolean;
+  accuracy: number;
+  weight: number;
+  lossCp: number;
+}
+
+function stdev(xs: number[]): number {
+  const m = xs.reduce((s, x) => s + x, 0) / xs.length;
+  return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length);
+}
+
+/** Per-move accuracy/weight/clamped loss from stored analysis rows (null if plies are not contiguous). */
+export function scoreMoves(moves: MoveAnalysis[]): MoveScore[] {
+  const ordered = [...moves].sort((a, b) => a.ply - b.ply);
+  if (!ordered.length || ordered.some((m, i) => m.ply !== i + 1)) return [];
+  const cps = [whiteCp(ordered[0].eval_before_cp, ordered[0].mate_before, 0)];
+  for (const m of ordered) cps.push(whiteCp(m.eval_after_cp, m.mate_after, m.ply));
+  const n = cps.length - 1;
+  const wins = cps.map(winPercent);
+  const window = Math.max(2, Math.min(8, Math.floor(n / 10)));
+  const windows: number[][] = [];
+  for (let i = 0; i < Math.max(0, Math.min(window, wins.length) - 2); i++) windows.push(wins.slice(0, window));
+  for (let i = 0; i + window <= wins.length; i++) windows.push(wins.slice(i, i + window));
+  const out: MoveScore[] = [];
+  for (let i = 0; i < n; i++) {
+    const white = i % 2 === 0;
+    const before = white ? wins[i] : 100 - wins[i];
+    const after = white ? wins[i + 1] : 100 - wins[i + 1];
+    const weight = Math.max(0.5, Math.min(12, stdev(windows[Math.min(i, windows.length - 1)])));
+    const loss = white ? cps[i] - cps[i + 1] : cps[i + 1] - cps[i];
+    out.push({ ply: i + 1, white, accuracy: moveAccuracy(before, after), weight, lossCp: Math.max(0, loss) });
+  }
+  return out;
+}
+
+/** Player accuracy = (volatility-weighted mean + harmonic mean) / 2 of move accuracies. */
+export function aggregateAccuracy(scores: MoveScore[]): number | null {
+  if (!scores.length) return null;
+  const tw = scores.reduce((s, m) => s + m.weight, 0);
+  const weighted = scores.reduce((s, m) => s + m.accuracy * m.weight, 0) / tw;
+  const harmonic = scores.length / scores.reduce((s, m) => s + 1 / Math.max(1, m.accuracy), 0);
+  return Math.round(((weighted + harmonic) / 2) * 10) / 10;
+}
+
+function acplOf(scores: MoveScore[]): number | null {
+  return scores.length ? Math.round((scores.reduce((s, m) => s + m.lossCp, 0) / scores.length) * 10) / 10 : null;
 }
 
 /** Phase cutoffs match the backend weakness map (weaknesses.phase_for_ply). */
@@ -137,16 +208,15 @@ export interface ReviewStats {
   black: SideStats;
 }
 
-function sideStats(moves: MoveAnalysis[], opponentRating: number | null): SideStats {
+function sideStats(moves: MoveAnalysis[], scores: MoveScore[], opponentRating: number | null): SideStats {
   const counts: Record<string, number> = {};
   for (const cls of CLASS_ORDER) counts[cls] = 0;
   for (const m of moves) if (m.classification) counts[m.classification] = (counts[m.classification] ?? 0) + 1;
-  const losses = moves.map((m) => m.cp_loss);
-  const accuracy = accuracyFromLosses(losses);
-  const meanLoss = losses.length ? Math.round((losses.reduce((s, l) => s + Math.max(0, l), 0) / losses.length) * 10) / 10 : null;
+  const accuracy = aggregateAccuracy(scores);
+  const meanLoss = acplOf(scores);
   const phases: PhaseStats[] = (["Opening", "Middlegame", "Endgame"] as const).map((phase) => {
-    const pm = moves.filter((m) => phaseForPly(m.ply) === phase);
-    return { phase, moves: pm.length, accuracy: accuracyFromLosses(pm.map((m) => m.cp_loss)) };
+    const ps = scores.filter((s) => phaseForPly(s.ply) === phase);
+    return { phase, moves: moves.filter((m) => phaseForPly(m.ply) === phase).length, accuracy: aggregateAccuracy(ps) };
   });
   const estRating =
     accuracy != null && opponentRating != null
@@ -159,9 +229,10 @@ export function buildStats(moves: MoveAnalysis[], game: GameDetail): ReviewStats
   // White moves on odd plies, Black on even plies.
   const white = moves.filter((m) => m.ply % 2 === 1);
   const black = moves.filter((m) => m.ply % 2 === 0);
+  const scores = scoreMoves(moves);
   return {
-    white: sideStats(white, game.black_rating),
-    black: sideStats(black, game.white_rating),
+    white: sideStats(white, scores.filter((s) => s.white), game.black_rating),
+    black: sideStats(black, scores.filter((s) => !s.white), game.white_rating),
   };
 }
 
