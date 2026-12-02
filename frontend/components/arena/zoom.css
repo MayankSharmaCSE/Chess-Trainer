@@ -52,10 +52,8 @@ body:has(.bz-overlay) nextjs-portal {
   padding: var(--bz-pad);
   overflow: hidden;
   background:
-    radial-gradient(1100px 700px at 50% -12%, rgba(16, 185, 129, 0.11), transparent 62%),
-    radial-gradient(950px 640px at 88% 112%, rgba(14, 165, 233, 0.09), transparent 60%),
-    radial-gradient(720px 520px at 4% 104%, rgba(168, 85, 247, 0.06), transparent 60%),
-    #070b14;
+    radial-gradient(1100px 700px at 50% -12%, rgba(129, 182, 76, 0.07), transparent 62%),
+    #161512;
   animation: bz-overlay-in 240ms ease-out both;
 }
 
@@ -102,9 +100,9 @@ body:has(.bz-overlay) nextjs-portal {
   gap: 12px;
   height: var(--bz-top-h);
   padding: 0 14px;
-  border: 1px solid rgba(30, 41, 59, 0.9);
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgba(17, 26, 46, 0.94), rgba(10, 15, 29, 0.94));
+  border: 1px solid #3A3935;
+  border-radius: 10px;
+  background: #262421;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
@@ -144,18 +142,9 @@ body:has(.bz-overlay) nextjs-portal {
 
 /* The board itself: piece glyphs scale with the board, premium glow. */
 .bz-overlay .bz-board {
-  --board-piece-size: calc(var(--bz-board) / 10.5);
-  box-shadow:
-    0 0 0 1px rgba(51, 65, 85, 0.55),
-    0 0 70px rgba(16, 185, 129, 0.13),
-    0 0 120px rgba(14, 165, 233, 0.07),
-    0 26px 90px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 26px 90px rgba(0, 0, 0, 0.65);
 }
 
-/* Slightly larger coordinate labels on the big board. */
-.bz-overlay .bz-board .bz-coord {
-  font-size: clamp(10px, calc(var(--bz-board) / 64), 15px);
-}
 
 /* ---------- Compact control buttons ---------- */
 
@@ -167,7 +156,7 @@ body:has(.bz-overlay) nextjs-portal {
   flex: none;
   border-radius: 10px;
   border: 1px solid rgb(51 65 85 / 0.9);
-  background: rgb(30 41 59 / 0.8);
+  background: #3A3935;
   padding: 8px 12px;
   font-size: 12px;
   font-weight: 700;
@@ -179,7 +168,7 @@ body:has(.bz-overlay) nextjs-portal {
 }
 
 .bz-btn:hover {
-  background: rgb(51 65 85 / 0.9);
+  background: #4A4840;
   border-color: rgb(71 85 105);
 }
 
@@ -263,7 +252,7 @@ body:has(.bz-overlay) nextjs-portal {
   overflow-y: auto;
   border: 1px solid rgb(30 41 59 / 0.95);
   border-radius: 16px;
-  background: rgb(13 20 36 / 0.94);
+  background: rgb(38 36 33 / 0.97);
   backdrop-filter: blur(12px);
   box-shadow: -14px 0 44px rgba(0, 0, 0, 0.5);
   transform: translateX(calc(100% + 24px));
@@ -465,4 +454,36 @@ body:has(.bz-overlay) nextjs-portal {
   .bz-panel {
     transition: none !important;
   }
+}
+/* ---------- Normal (non-immersive) arena layout ---------- */
+
+.arena-shell {
+  max-width: 1600px;
+}
+.arena-board-col {
+  width: 100%;
+}
+@media (min-width: 1024px) {
+  /* Largest board that fits the viewport height (two 44px player strips +
+     gaps + page padding) and the width left over by the side panel. */
+  .arena-board-col {
+    width: min(
+      calc(100dvh - 2rem - 88px - 12px),
+      calc(100vw - clamp(340px, 28vw, 440px) - 1.25rem - 2rem)
+    );
+  }
+  .arena-panel {
+    width: clamp(340px, 28vw, 440px);
+  }
+}
+.arena-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4840 transparent;
+}
+.arena-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.arena-scroll::-webkit-scrollbar-thumb {
+  background: #4a4840;
+  border-radius: 8px;
 }

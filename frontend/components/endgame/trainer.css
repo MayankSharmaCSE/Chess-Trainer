@@ -1,26 +1,38 @@
 /* Chess.com-style Endgame Trainer layout: board left, navigation panel right. */
 
-/* Board sizing: fill the width on mobile; on desktop stay within the viewport
-   height so the board, controls and feedback fit without scrolling. */
-.eg-board-wrap {
-  width: min(100%, 720px);
+/* Board sizing: full width on mobile; on desktop the largest board that fits
+   the viewport height (challenge strip + control bar + gaps + page padding)
+   and the width left over by the right panel. */
+.eg-board-col {
+  width: 100%;
 }
 @media (min-width: 1024px) {
-  .eg-board-wrap {
-    width: min(100%, calc(100vh - 235px), 760px);
+  .eg-board-col {
+    width: min(
+      calc(100dvh - 2rem - 44px - 40px - 16px),
+      calc(100vw - clamp(340px, 28vw, 440px) - 1.25rem - 2rem)
+    );
+  }
+  .eg-panel-w {
+    width: clamp(340px, 28vw, 440px);
+  }
+  /* Solution replay: leave room for its header, controls and move list. */
+  .eg-solution-board {
+    width: min(100%, calc(100dvh - 2rem - 52px - 300px));
+    margin-inline: auto;
   }
 }
 
 /* Right navigation panel: subtle independent scrollbar on desktop. */
 .eg-panel {
   scrollbar-width: thin;
-  scrollbar-color: rgb(51 65 85) transparent;
+  scrollbar-color: #4a4840 transparent;
 }
 .eg-panel::-webkit-scrollbar {
   width: 8px;
 }
 .eg-panel::-webkit-scrollbar-thumb {
-  background: rgb(51 65 85);
+  background: #4a4840;
   border-radius: 8px;
 }
 .eg-panel::-webkit-scrollbar-track {
@@ -31,7 +43,7 @@
    respect reduced-motion preferences. */
 @media (prefers-reduced-motion: reduce) {
   .eg-panel *,
-  .eg-board-wrap * {
+  .eg-board-col * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }

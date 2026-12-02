@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Chess } from "chess.js";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, type BotGame, type BotGameAnalysis, type BotMoveHistoryItem, ApiError } from "@/lib/bff";
+import { uciOptions } from "@/lib/endgame";
 import BotAvatar, { getDifficultyBadgeStyle } from "./BotAvatar";
 import InteractiveBoard from "./InteractiveBoard";
+import PromotionPicker, { type PromotionPiece } from "./PromotionPicker";
 import "./zoom.css";
 import BackButton from "@/components/nav/BackButton";
 
@@ -66,52 +69,73 @@ const ICON_SEARCH = "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16z|M21 21l-4.35-4.35";
 
 /* ---------- Shared panels (rendered identically in normal & zoom layouts) ---------- */
 
+/** Board positions of the game, index 0 = start, i = after ply i (from the PGN). */
+function buildPositions(pgn: string | undefined): { fen: string; last: [string, string] | null }[] {
+  if (!pgn) return [];
+  try {
+    const c = new Chess();
+    c.loadPgn(pgn);
+    const hist = c.history({ verbose: true });
+    if (hist.length === 0) return [{ fen: c.fen(), last: null }];
+    const out: { fen: string; last: [string, string] | null }[] = [{ fen: hist[0].before, last: null }];
+    for (const m of hist) out.push({ fen: m.after, last: [m.from, m.to] });
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Chess.com-style move list: numbered rows, clickable moves, current ply highlighted. */
 function MoveHistoryList({
   moves,
   containerRef,
   className = "",
+  selectedPly,
+  onSelect,
 }: {
   moves: BotMoveHistoryItem[];
   containerRef?: React.Ref<HTMLDivElement>;
   className?: string;
+  /** Ply shown on the board (defaults to the last move). */
+  selectedPly?: number;
+  onSelect?: (ply: number) => void;
 }) {
+  const current = selectedPly ?? moves.length;
+  const cell = (m: BotMoveHistoryItem | undefined) => {
+    if (!m) return <span className="flex-1" />;
+    const active = m.ply === current;
+    return (
+      <button
+        type="button"
+        disabled={!onSelect}
+        onClick={() => onSelect?.(m.ply)}
+        data-ply={m.ply}
+        aria-current={active ? "step" : undefined}
+        className={`flex-1 truncate rounded-[4px] px-2 py-[3px] text-left font-semibold transition-colors ${
+          active ? "bg-[#4B4847] text-white" : "text-[#E9E7E2] enabled:hover:bg-[#3A3935]"
+        }`}
+      >
+        {m.san}
+      </button>
+    );
+  };
   return (
-    <div ref={containerRef} className={`overflow-y-auto pr-1 text-xs font-mono space-y-1 ${className}`}>
+    <div ref={containerRef} className={`overflow-y-auto text-[13px] ${className}`}>
       {moves.length === 0 ? (
-        <p className="text-center text-slate-500 py-6">Game has not started yet.</p>
+        <p className="py-8 text-center text-xs text-[#7C786F]">No moves yet — make the first move.</p>
       ) : (
-        <div className="grid grid-cols-12 gap-1 py-0.5">
-          {Array.from({ length: Math.ceil(moves.length / 2) }).map((_, idx) => {
-            const whiteMove = moves[idx * 2];
-            const blackMove = moves[idx * 2 + 1];
-
-            return (
-              <React.Fragment key={idx}>
-                <div className="col-span-2 text-slate-500 font-semibold py-1">
-                  {idx + 1}.
-                </div>
-                <div
-                  className={`col-span-5 rounded px-2 py-1 transition ${
-                    whiteMove && moves.indexOf(whiteMove) === moves.length - 1
-                      ? "bg-amber-400/20 text-amber-300 font-bold"
-                      : "text-slate-200"
-                  }`}
-                >
-                  {whiteMove?.san || ""}
-                </div>
-                <div
-                  className={`col-span-5 rounded px-2 py-1 transition ${
-                    blackMove && moves.indexOf(blackMove) === moves.length - 1
-                      ? "bg-amber-400/20 text-amber-300 font-bold"
-                      : "text-slate-200"
-                  }`}
-                >
-                  {blackMove?.san || ""}
-                </div>
-              </React.Fragment>
-            );
-          })}
-        </div>
+        <ol>
+          {Array.from({ length: Math.ceil(moves.length / 2) }).map((_, idx) => (
+            <li
+              key={idx}
+              className={`flex items-center gap-1 px-2 py-[2px] ${idx % 2 === 0 ? "bg-transparent" : "bg-[#2B2926]"}`}
+            >
+              <span className="w-8 flex-none font-mono text-xs text-[#7C786F]">{idx + 1}.</span>
+              {cell(moves[idx * 2])}
+              {cell(moves[idx * 2 + 1])}
+            </li>
+          ))}
+        </ol>
       )}
     </div>
   );
@@ -121,21 +145,112 @@ function CapturedRows({ game }: { game: BotGame }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between text-xs">
-        <span className="text-slate-400">Captured White:</span>
-        <span className="font-chesspieces text-base tracking-widest text-slate-200">
+        <span className="text-[#A39F97]">Captured White:</span>
+        <span className="font-chesspieces text-base tracking-widest text-[#E9E7E2]">
           {game.captured_white.length > 0
             ? game.captured_white.map((p) => PIECE_SYMBOLS[p] || p).join(" ")
             : "—"}
         </span>
       </div>
       <div className="flex items-center justify-between text-xs">
-        <span className="text-slate-400">Captured Black:</span>
-        <span className="font-chesspieces text-base tracking-widest text-slate-400">
+        <span className="text-[#A39F97]">Captured Black:</span>
+        <span className="font-chesspieces text-base tracking-widest text-[#A39F97]">
           {game.captured_black.length > 0
             ? game.captured_black.map((p) => PIECE_SYMBOLS[p] || p).join(" ")
             : "—"}
         </span>
       </div>
+    </div>
+  );
+}
+
+/** Name / rating / colour / captured material / clock strip above or below the board. */
+function PlayerStrip({
+  avatar,
+  name,
+  meta,
+  color,
+  captured,
+  advantage,
+  clock,
+  clockActive,
+  children,
+}: {
+  avatar: React.ReactNode;
+  name: string;
+  meta: React.ReactNode;
+  color: "white" | "black";
+  /** Opponent pieces this side has captured (piece letters). */
+  captured: string[];
+  advantage: number;
+  clock: string;
+  clockActive: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex h-11 items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {avatar}
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span
+              aria-label={color === "white" ? "Plays White" : "Plays Black"}
+              title={color === "white" ? "White" : "Black"}
+              className={`h-3 w-3 flex-none rounded-[3px] border ${
+                color === "white" ? "border-[#C9C5BC] bg-[#F2F0EB]" : "border-[#6E6A64] bg-[#2E2B28]"
+              }`}
+            />
+            <span className="truncate text-sm font-bold text-[#F2F0EB]">{name}</span>
+            <span className="hidden truncate text-xs text-[#A39F97] sm:inline">{meta}</span>
+          </div>
+          <div className="flex h-4 items-center gap-1 text-[#A39F97]">
+            <span className="font-chesspieces truncate text-[13px] leading-none tracking-[-0.05em]">
+              {captured.map((p) => PIECE_SYMBOLS[p] || p).join("")}
+            </span>
+            {advantage > 0 && <span className="text-[11px] font-semibold text-[#C9C5BC]">+{advantage}</span>}
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-none items-center gap-2">
+        {children}
+        <span
+          className={`min-w-[84px] rounded-[4px] px-3 py-1.5 text-right font-mono text-lg font-bold tabular-nums leading-none ${
+            clockActive ? "bg-[#F2F0EB] text-[#1E1D1A]" : "bg-[#1A1917] text-[#7C786F]"
+          }`}
+        >
+          {clock}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const ICON_FIRST = "M18 17l-5-5 5-5|M11 17l-5-5 5-5";
+const ICON_PREV = "M15 18l-6-6 6-6";
+const ICON_NEXT = "M9 18l6-6-6-6";
+const ICON_LAST = "M6 17l5-5-5-5|M13 17l5-5-5-5";
+const ICON_FLIP = "M7 4v16|M3 8l4-4 4 4|M17 20V4|M21 16l-4 4-4-4";
+const ICON_GEAR =
+  "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z";
+
+/** First / previous / next / last navigation through the played moves. */
+function MoveNav({ ply, total, onGo }: { ply: number; total: number; onGo: (ply: number) => void }) {
+  const btn =
+    "grid h-8 w-9 place-items-center rounded-[4px] bg-[#3A3935] text-[#C9C5BC] transition-colors hover:bg-[#4A4840] hover:text-white disabled:opacity-35 disabled:hover:bg-[#3A3935]";
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label="Move navigation">
+      <button type="button" className={btn} onClick={() => onGo(0)} disabled={ply === 0} aria-label="First position" title="First position">
+        <Icon d={ICON_FIRST} />
+      </button>
+      <button type="button" className={btn} onClick={() => onGo(ply - 1)} disabled={ply === 0} aria-label="Previous move" title="Previous move (←)">
+        <Icon d={ICON_PREV} />
+      </button>
+      <button type="button" className={btn} onClick={() => onGo(ply + 1)} disabled={ply >= total} aria-label="Next move" title="Next move (→)">
+        <Icon d={ICON_NEXT} />
+      </button>
+      <button type="button" className={btn} onClick={() => onGo(total)} disabled={ply >= total} aria-label="Latest position" title="Latest position">
+        <Icon d={ICON_LAST} />
+      </button>
     </div>
   );
 }
@@ -154,114 +269,97 @@ function AnalysisCard({
   onAnalyze: () => void;
 }) {
   return (
-    <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-slate-900 to-emerald-950/40 p-5 shadow-xl">
+    <div className="rounded-[8px] border border-[#3A3935] bg-[#1F1E1B] p-4">
       <div className="flex items-center gap-3">
         <span className="text-2xl">
           {game.result === "win" ? "🏆" : game.result === "loss" ? "⚔️" : "🤝"}
         </span>
         <div>
-          <h3 className="font-display text-base font-bold text-white">
-            {game.result === "win"
-              ? "Victory!"
-              : game.result === "loss"
-              ? "Game Over — Defeat"
-              : "Draw"}
+          <h3 className="font-display text-base font-bold text-[#F2F0EB]">
+            {game.result === "win" ? "Victory!" : game.result === "loss" ? "Game Over — Defeat" : "Draw"}
           </h3>
-          <p className="text-xs text-slate-300 capitalize">
-            {game.status.replace("_", " ")}
-          </p>
+          <p className="text-xs capitalize text-[#A39F97]">{game.status.replace(/_/g, " ")}</p>
         </div>
       </div>
 
-      {/* Analyze My Game Button */}
       {!analysis && (
         <div className="mt-4">
           <button
             type="button"
             disabled={analyzing}
             onClick={onAnalyze}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-lg transition hover:bg-emerald-500 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-[6px] bg-[#81B64C] py-2.5 text-sm font-bold text-[#141311] shadow-[0_3px_0_#5D8A32] transition hover:bg-[#8FC45A] disabled:opacity-60"
           >
             {analyzing ? (
               <>
-                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#141311] border-t-transparent" />
                 Analyzing with Stockfish...
               </>
             ) : (
               <>
-                <span>Analyze My Game</span>
-                <span>🔍</span>
+                <Icon d={ICON_SEARCH} size={14} /> Analyze My Game
               </>
             )}
           </button>
-          {analysisError && (
-            <p className="mt-2 text-xs text-rose-300 text-center">{analysisError}</p>
-          )}
+          {analysisError && <p className="mt-2 text-center text-xs text-[#FA8A7A]">{analysisError}</p>}
         </div>
       )}
 
-      {/* Analysis Results Display */}
       {analysis && (
-        <div className="mt-4 border-t border-slate-800 pt-4 space-y-3">
+        <div className="mt-4 space-y-3 border-t border-[#3A3935] pt-4">
           <div className="grid grid-cols-2 gap-2 text-center">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-2.5">
-              <p className="text-[10px] uppercase font-bold text-slate-400">Accuracy</p>
-              <p className="text-lg font-extrabold text-emerald-400">
-                {analysis.accuracy.toFixed(1)}%
-              </p>
+            <div className="rounded-[6px] bg-[#262421] p-2.5">
+              <p className="text-[10px] font-bold uppercase text-[#7C786F]">Accuracy</p>
+              <p className="text-lg font-extrabold text-[#81B64C]">{analysis.accuracy.toFixed(1)}%</p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-2.5">
-              <p className="text-[10px] uppercase font-bold text-slate-400">Performance</p>
-              <p className="text-lg font-extrabold text-amber-300">
-                ~{analysis.performance_rating || game.bot.rating}
-              </p>
+            <div className="rounded-[6px] bg-[#262421] p-2.5">
+              <p className="text-[10px] font-bold uppercase text-[#7C786F]">Performance</p>
+              <p className="text-lg font-extrabold text-[#F7C631]">~{analysis.performance_rating || game.bot.rating}</p>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
-            <div className="rounded-lg bg-rose-500/15 border border-rose-500/30 p-2">
-              <p className="text-rose-400 font-extrabold text-sm">{analysis.blunders}</p>
-              <p className="text-[10px] text-slate-300">Blunders</p>
+            <div className="rounded-[6px] bg-[#FA412D]/12 p-2">
+              <p className="text-sm font-extrabold text-[#FA412D]">{analysis.blunders}</p>
+              <p className="text-[10px] text-[#C9C5BC]">Blunders</p>
             </div>
-            <div className="rounded-lg bg-orange-500/15 border border-orange-500/30 p-2">
-              <p className="text-orange-400 font-extrabold text-sm">{analysis.mistakes}</p>
-              <p className="text-[10px] text-slate-300">Mistakes</p>
+            <div className="rounded-[6px] bg-[#FFA459]/12 p-2">
+              <p className="text-sm font-extrabold text-[#FFA459]">{analysis.mistakes}</p>
+              <p className="text-[10px] text-[#C9C5BC]">Mistakes</p>
             </div>
-            <div className="rounded-lg bg-amber-500/15 border border-amber-500/30 p-2">
-              <p className="text-amber-400 font-extrabold text-sm">{analysis.inaccuracies}</p>
-              <p className="text-[10px] text-slate-300">Inaccuracies</p>
+            <div className="rounded-[6px] bg-[#F7C631]/12 p-2">
+              <p className="text-sm font-extrabold text-[#F7C631]">{analysis.inaccuracies}</p>
+              <p className="text-[10px] text-[#C9C5BC]">Inaccuracies</p>
             </div>
           </div>
 
-          {/* Best & Worst Move Callout */}
           <div className="space-y-1.5 text-xs">
             {analysis.best_move && (
-              <div className="flex items-center justify-between text-slate-300">
-                <span className="text-slate-400">Best move played:</span>
-                <span className="font-bold text-emerald-400">{analysis.best_move}</span>
+              <div className="flex items-center justify-between text-[#C9C5BC]">
+                <span className="text-[#A39F97]">Best move played:</span>
+                <span className="font-bold text-[#81B64C]">{analysis.best_move}</span>
               </div>
             )}
             {analysis.worst_move && (
-              <div className="flex items-center justify-between text-slate-300">
-                <span className="text-slate-400">Biggest error:</span>
-                <span className="font-bold text-rose-400">{analysis.worst_move}</span>
+              <div className="flex items-center justify-between text-[#C9C5BC]">
+                <span className="text-[#A39F97]">Biggest error:</span>
+                <span className="font-bold text-[#FA412D]">{analysis.worst_move}</span>
               </div>
             )}
           </div>
 
-          {/* Deep Integration Links */}
-          <div className="pt-2 flex flex-col gap-2">
+          <div className="flex flex-col gap-2 pt-1">
             {game.linked_game_id && (
               <Link
                 href={`/games/${game.linked_game_id}`}
-                className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                className="inline-flex items-center justify-center rounded-[6px] bg-[#3A3935] py-2 text-xs font-semibold text-[#E9E7E2] transition hover:bg-[#4A4840]"
               >
                 Open Full Replay & Moves Analysis →
               </Link>
             )}
             <Link
               href="/training"
-              className="inline-flex items-center justify-center rounded-lg bg-emerald-700/80 py-2 text-xs font-semibold text-white transition hover:bg-emerald-600"
+              className="inline-flex items-center justify-center rounded-[6px] bg-[#3A3935] py-2 text-xs font-semibold text-[#E9E7E2] transition hover:bg-[#4A4840]"
             >
               Practice Mistakes in Drills →
             </Link>
@@ -287,6 +385,16 @@ export default function BotGameClient({ gameId }: BotGameClientProps) {
   // Resign modal state
   const [showResignModal, setShowResignModal] = useState(false);
   const [resigning, setResigning] = useState(false);
+
+  // Pawn promotion awaiting the player's piece choice
+  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string } | null>(null);
+
+  // Board view: flip + move navigation (null = live position)
+  const [flipped, setFlipped] = useState(false);
+  const [viewPly, setViewPly] = useState<number | null>(null);
+  const [showRestartModal, setShowRestartModal] = useState(false);
+  const pgn = game?.pgn;
+  const positions = useMemo(() => buildPositions(pgn), [pgn]);
 
   // Post game analysis state
   const [analysis, setAnalysis] = useState<BotGameAnalysis | null>(null);
@@ -356,7 +464,24 @@ export default function BotGameClient({ gameId }: BotGameClientProps) {
       ) {
         return;
       }
+      // The promotion picker owns the keyboard while it is open.
+      if (pendingPromotion) return;
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && game && !zoomOpen && !showResignModal && !showRestartModal) {
+        e.preventDefault();
+        const total = game.moves.length;
+        const left = e.key === "ArrowLeft";
+        setViewPly((v) => {
+          const cur = v ?? total;
+          const next = left ? Math.max(0, cur - 1) : cur + 1;
+          return next >= total ? null : next;
+        });
+        return;
+      }
       if (e.key === "Escape") {
+        if (showRestartModal) {
+          setShowRestartModal(false);
+          return;
+        }
         if (showResignModal) {
           setShowResignModal(false);
           return;
@@ -374,7 +499,7 @@ export default function BotGameClient({ gameId }: BotGameClientProps) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [zoomOpen, panelOpen, showResignModal, game, loading, closeZoom, openZoom]);
+  }, [zoomOpen, panelOpen, showResignModal, showRestartModal, pendingPromotion, game, loading, closeZoom, openZoom]);
 
   // Initial load
   useEffect(() => {
@@ -433,20 +558,46 @@ export default function BotGameClient({ gameId }: BotGameClientProps) {
     }
   }, [game?.moves, zoomOpen, panelOpen]);
 
-  // Handle Player Move
-  async function handleMakeMove(from: string, to: string) {
+  useEffect(() => {
+    movesContainerRef.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest" });
+  }, [viewPly]);
+
+  // Handle Player Move. A pawn reaching the last rank has four legal moves
+  // (e7e8q/r/b/n) and no legal bare "e7e8", so promotions must wait for the
+  // player's piece choice before anything is sent to the backend.
+  function handleMakeMove(from: string, to: string) {
+    if (!game || game.is_game_over || isBotThinking) return;
+    const options = uciOptions(from, to, game.fen);
+    if (options.length > 1) {
+      setError(null);
+      setPendingPromotion({ from, to });
+      return;
+    }
+    void submitMove(options[0] ?? `${from}${to}`);
+  }
+
+  const cancelPromotion = useCallback(() => setPendingPromotion(null), []);
+
+  function choosePromotion(piece: PromotionPiece) {
+    if (!pendingPromotion) return;
+    const { from, to } = pendingPromotion;
+    setPendingPromotion(null);
+    void submitMove(`${from}${to}${piece}`);
+  }
+
+  async function submitMove(moveUci: string) {
     if (!game || game.is_game_over || isBotThinking) return;
 
     setIsBotThinking(true);
     setError(null);
 
-    const moveUci = `${from}${to}`;
     try {
       const updated = await api<BotGame>(`bots/game/${game.id}/move`, {
         method: "POST",
         body: { move: moveUci },
       });
       setGame(updated);
+      setViewPly(null);
       setIsBotThinking(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Move failed.");
@@ -477,11 +628,14 @@ export default function BotGameClient({ gameId }: BotGameClientProps) {
     setLoading(true);
     setError(null);
     setAnalysis(null);
+    setPendingPromotion(null);
     try {
       const restarted = await api<BotGame>(`bots/game/${game.id}/restart`, {
         method: "POST",
       });
       setGame(restarted);
+      setViewPly(null);
+      setShowRestartModal(false);
       let initialSeconds = 600;
       if (restarted.time_control === "5+0") initialSeconds = 300;
       else if (restarted.time_control === "3+0") initialSeconds = 180;
@@ -555,239 +709,261 @@ export default function BotGameClient({ gameId }: BotGameClientProps) {
   const playerClock = playerIsWhite ? whiteTime : blackTime;
   const botClock = botIsWhite ? whiteTime : blackTime;
 
+  // ---- board view (flip + history navigation; the live game is never changed)
+  const orientation: "white" | "black" = flipped ? (playerIsWhite ? "black" : "white") : game.player_color;
+  const topIsBot = orientation === game.player_color;
+  const totalPlies = game.moves.length;
+  const shownPly = viewPly == null || positions.length === 0 ? totalPlies : Math.min(viewPly, totalPlies);
+  const live = shownPly === totalPlies;
+  const shownPos = live ? undefined : positions[shownPly];
+  const shownFen = shownPos?.fen ?? game.fen;
+  const shownLast = shownPos ? shownPos.last : game.last_move;
+  let shownCheck = game.is_check;
+  let shownMate = game.is_checkmate;
+  if (shownPos) {
+    try {
+      const c = new Chess(shownPos.fen);
+      shownCheck = c.inCheck();
+      shownMate = c.isCheckmate();
+    } catch {
+      /* keep live flags */
+    }
+  }
+  const goToPly = (ply: number) => setViewPly(ply >= totalPlies ? null : Math.max(0, ply));
+  const flipBoard = () => setFlipped((f) => !f);
+  const fmtClock = (s: number) => (game.time_control === "unlimited" ? "∞" : formatTime(s));
+  const iconBtn =
+    "grid h-8 w-8 place-items-center rounded-[6px] bg-[#3A3935] text-[#C9C5BC] transition-colors hover:bg-[#4A4840] hover:text-white";
+
+  const statusLabel = game.status.replace(/_/g, " ");
+  const status = game.is_game_over
+    ? game.result === "win"
+      ? { text: `You won · ${statusLabel}`, cls: "bg-[#81B64C]/10 text-[#81B64C]", pulse: false }
+      : game.result === "loss"
+        ? { text: `${game.bot.name} won · ${statusLabel}`, cls: "bg-[#FA412D]/10 text-[#FA8A7A]", pulse: false }
+        : { text: `Draw · ${statusLabel}`, cls: "bg-[#3A3935]/50 text-[#C9C5BC]", pulse: false }
+    : isBotThinking
+      ? { text: `${game.bot.name} is thinking…`, cls: "bg-[#F7C631]/10 text-[#F7C631]", pulse: true }
+      : isPlayerTurn
+        ? { text: game.is_check ? "Check! Your move" : "Your move", cls: "bg-[#81B64C]/10 text-[#81B64C]", pulse: true }
+        : { text: `Waiting for ${game.bot.name}`, cls: "bg-[#3A3935]/50 text-[#C9C5BC]", pulse: true };
+
+  const botStrip = (
+    <PlayerStrip
+      avatar={<BotAvatar id={game.bot.id} name={game.bot.name} size="sm" />}
+      name={game.bot.name}
+      meta={`(${game.bot.rating}) · ${game.bot.difficulty}`}
+      color={botIsWhite ? "white" : "black"}
+      captured={playerIsWhite ? game.captured_white : game.captured_black}
+      advantage={-game.material_advantage}
+      clock={fmtClock(botClock)}
+      clockActive={!game.is_game_over && !isPlayerTurn}
+    >
+      {isBotThinking && (
+        <span className="hidden items-center gap-1.5 text-xs font-bold text-[#F7C631] sm:inline-flex">
+          <span className="h-1.5 w-1.5 animate-ping rounded-full bg-[#F7C631]" /> Thinking
+        </span>
+      )}
+    </PlayerStrip>
+  );
+  const playerStrip = (
+    <PlayerStrip
+      avatar={
+        <span className="grid h-9 w-9 flex-none place-items-center rounded-[6px] bg-[#3A3935] text-xs font-bold text-[#81B64C]">
+          You
+        </span>
+      }
+      name="You"
+      meta={game.time_control === "unlimited" ? "Casual" : game.time_control || "10+0"}
+      color={playerIsWhite ? "white" : "black"}
+      captured={playerIsWhite ? game.captured_black : game.captured_white}
+      advantage={game.material_advantage}
+      clock={fmtClock(playerClock)}
+      clockActive={!game.is_game_over && isPlayerTurn}
+    />
+  );
+
   return (
     <>
     <div
-      className={`mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 ${
+      className={`arena-shell mx-auto flex w-full flex-col gap-4 px-3 py-3 sm:px-4 lg:h-dvh lg:flex-row lg:items-stretch lg:justify-center lg:gap-5 lg:overflow-hidden lg:py-4 ${
         zoomOpen ? "bz-hidden" : zoomReturning ? "bz-return" : ""
       }`}
     >
-      <BackButton tone="dark" fallbackHref="/bots" className="mb-4" />
-      {/* Top Breadcrumb Navigation & Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-slate-400">
-        <div className="flex items-center gap-2">
-          <Link href="/dashboard" className="transition hover:text-slate-200">
-            Dashboard
-          </Link>
-          <span>/</span>
-          <Link href="/bots" className="transition hover:text-slate-200">
-            Arena
-          </Link>
-          <span>/</span>
-          <span className="font-semibold text-slate-200">Match vs {game.bot.name}</span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-slate-400">
-            Format: <span className="font-bold text-slate-200">{game.time_control || "10+0"}</span>
-          </span>
-          <button
-            type="button"
-            onClick={openZoom}
-            title="Enter immersive fullscreen mode (F)"
-            className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 transition-all hover:border-emerald-400/70 hover:bg-emerald-500/20 hover:shadow-[0_0_16px_rgba(16,185,129,0.35)] active:scale-95"
-          >
-            <Icon d={ICON_EXPAND} />
-            Immersive View
-            <span className="bz-kbd">F</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => router.push("/bots")}
-            className="rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
-          >
-            ← Change Bot
-          </button>
-        </div>
+      {/* Compact header on small screens (desktop shows it in the side panel) */}
+      <div className="flex items-center justify-between gap-2 lg:hidden">
+        <BackButton tone="dark" size="sm" fallbackHref="/bots" />
+        <button type="button" onClick={openZoom} className={iconBtn} aria-label="Immersive view" title="Immersive view (F)">
+          <Icon d={ICON_EXPAND} />
+        </button>
       </div>
 
-      {/* Main Grid: Left Board / Right Sidebar */}
-      <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Section: Board & Player Headers */}
-        <div className="lg:col-span-8 flex flex-col items-center">
-          <div className="w-full max-w-[620px]">
-            {/* Top Opponent Bar (Bot) */}
-            <div className="mb-2 flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A2E]/90 px-4 py-2.5 shadow-md">
-              <div className="flex items-center gap-3">
-                <BotAvatar id={game.bot.id} name={game.bot.name} size="sm" />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-white">{game.bot.name}</span>
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${badgeStyle.bg} ${badgeStyle.text} ${badgeStyle.border}`}
-                    >
-                      {game.bot.difficulty}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <span>~{game.bot.rating} Elo</span>
-                    <span>•</span>
-                    <span className="capitalize">{botIsWhite ? "White" : "Black"}</span>
-                  </div>
-                </div>
-              </div>
+      {/* ============ LEFT: player strips + board ============ */}
+      <section aria-label="Board" className="arena-board-col flex flex-none flex-col justify-center gap-1.5 lg:min-h-0">
+        {topIsBot ? botStrip : playerStrip}
+        <div className="relative">
+          <InteractiveBoard
+            fen={shownFen}
+            orientation={orientation}
+            playerColor={game.player_color}
+            lastMove={shownLast}
+            interactive={live && !game.is_game_over && !isBotThinking}
+            isCheck={shownCheck}
+            isCheckmate={shownMate}
+            onMove={handleMakeMove}
+          />
+          {!live && (
+            <button
+              type="button"
+              onClick={() => goToPly(totalPlies)}
+              className="absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#262421]/95 px-4 py-1.5 text-xs font-bold text-[#F2F0EB] shadow-lg ring-1 ring-[#4A4840] transition hover:bg-[#3A3935]"
+            >
+              Viewing move {Math.ceil(shownPly / 2)} · Back to live game →
+            </button>
+          )}
+        </div>
+        {topIsBot ? playerStrip : botStrip}
+        <div className="flex items-center justify-between gap-2 pt-1 lg:hidden">
+          <MoveNav ply={shownPly} total={totalPlies} onGo={goToPly} />
+          <button type="button" onClick={flipBoard} className={iconBtn} aria-label="Flip board" title="Flip board">
+            <Icon d={ICON_FLIP} />
+          </button>
+        </div>
+      </section>
 
-              {/* Bot Status & Clock */}
-              <div className="flex items-center gap-3">
-                {isBotThinking && (
-                  <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2 py-1 text-xs font-bold text-amber-300 border border-amber-500/20">
-                    <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />
-                    Thinking...
-                  </div>
-                )}
-                <div
-                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-sm font-extrabold ${
-                    !isPlayerTurn && !game.is_game_over
-                      ? "border-amber-500/50 bg-amber-950/30 text-amber-300 ring-2 ring-amber-500/30"
-                      : "border-slate-800 bg-slate-900 text-slate-300"
-                  }`}
-                >
-                  <span className="text-xs">⏱</span>
-                  {game.time_control === "unlimited" ? "∞" : formatTime(botClock)}
-                </div>
-              </div>
+      {/* ============ RIGHT: game panel ============ */}
+      <aside
+        aria-label="Game panel"
+        className="arena-panel flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-[#3A3935] bg-[#262421] lg:min-h-0"
+      >
+        {/* panel header (desktop) */}
+        <div className="hidden items-center justify-between gap-2 border-b border-[#3A3935] px-3 py-2 lg:flex">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-[#A39F97]">
+            <BackButton tone="dark" size="sm" fallbackHref="/bots" />
+            <Link href="/bots" className="font-semibold transition hover:text-[#F2F0EB]">
+              Bot Arena
+            </Link>
+          </div>
+          <button type="button" onClick={openZoom} className={iconBtn} aria-label="Immersive view" title="Immersive view (F)">
+            <Icon d={ICON_EXPAND} />
+          </button>
+        </div>
+
+        {/* bot card */}
+        <div className="flex gap-3 border-b border-[#3A3935] px-4 py-3">
+          <BotAvatar id={game.bot.id} name={game.bot.name} size="md" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate font-display text-base font-extrabold text-[#F2F0EB]">{game.bot.name}</h1>
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${badgeStyle.bg} ${badgeStyle.text} ${badgeStyle.border}`}>
+                {game.bot.difficulty}
+              </span>
             </div>
-
-            {/* Interactive Chessboard */}
-            <InteractiveBoard
-              fen={game.fen}
-              orientation={game.player_color}
-              lastMove={game.last_move}
-              interactive={!game.is_game_over && !isBotThinking}
-              isCheck={game.is_check}
-              isCheckmate={game.is_checkmate}
-              onMove={handleMakeMove}
-            />
-
-            {/* Bottom Player Bar (User) */}
-            <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A2E]/90 px-4 py-2.5 shadow-md">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 bg-slate-800 font-bold text-sm text-sky-400">
-                  You
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-white">You</span>
-                    <span className="rounded-full bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-bold text-sky-400">
-                      Player
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-                    <span className="capitalize">{playerIsWhite ? "White" : "Black"}</span>
-                    {game.material_advantage !== 0 && (
-                      <span className="font-bold text-emerald-400">
-                        {game.material_advantage > 0 ? `+${game.material_advantage}` : game.material_advantage}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Player Turn Indicator & Clock */}
-              <div className="flex items-center gap-3">
-                {isPlayerTurn && !game.is_game_over && (
-                  <div className="flex items-center gap-1.5 rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-bold text-emerald-400 border border-emerald-500/20">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                    Your Turn
-                  </div>
-                )}
-                <div
-                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-sm font-extrabold ${
-                    isPlayerTurn && !game.is_game_over
-                      ? "border-emerald-500/50 bg-emerald-950/30 text-emerald-300 ring-2 ring-emerald-500/30"
-                      : "border-slate-800 bg-slate-900 text-slate-300"
-                  }`}
-                >
-                  <span className="text-xs">⏱</span>
-                  {game.time_control === "unlimited" ? "∞" : formatTime(playerClock)}
-                </div>
-              </div>
-            </div>
-
-            {/* Transient Move Errors */}
-            {error && (
-              <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-950/30 p-2.5 text-center text-xs font-semibold text-rose-300">
-                {error}
-              </div>
-            )}
+            <p className="text-xs text-[#A39F97]">
+              ~{game.bot.rating} Elo · plays {botIsWhite ? "White" : "Black"} · {game.time_control === "unlimited" ? "No clock" : game.time_control || "10+0"}
+            </p>
+            <p className="mt-1 line-clamp-2 text-xs italic leading-relaxed text-[#7C786F]">&ldquo;{game.bot.description}&rdquo;</p>
           </div>
         </div>
 
-        {/* Right Sidebar: Game Controls, Move History, Captured Pieces, Analysis */}
-        <div className="lg:col-span-4 flex flex-col gap-4">
-          {/* Bot Profile Card */}
-          <div className="rounded-2xl border border-slate-800 bg-[#111A2E]/90 p-4 shadow-lg">
-            <div className="flex items-center gap-3">
-              <BotAvatar id={game.bot.id} name={game.bot.name} size="md" />
-              <div>
-                <h2 className="font-display text-base font-bold text-white">{game.bot.name}</h2>
-                <p className="text-xs text-slate-400">Target Rating: ~{game.bot.rating} Elo</p>
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-relaxed text-slate-300 italic border-l-2 border-slate-700 pl-2.5">
-              &ldquo;{game.bot.description}&rdquo;
-            </p>
-          </div>
+        {/* game status */}
+        <div role="status" aria-live="polite" className={`flex items-center gap-2 px-4 py-2.5 text-sm font-bold ${status.cls}`}>
+          <span className={`h-2 w-2 flex-none rounded-full bg-current ${status.pulse ? "animate-pulse" : ""}`} />
+          {status.text}
+        </div>
 
-          {/* Captured Pieces & Material Card */}
-          <div className="rounded-2xl border border-slate-800 bg-[#111A2E]/90 p-4 shadow-lg">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Captured Pieces
-            </h3>
-            <div className="mt-3">
-              <CapturedRows game={game} />
-            </div>
-          </div>
+        {/* move history */}
+        <div className="flex items-center justify-between border-y border-[#3A3935] bg-[#21201D] px-4 py-2">
+          <h2 className="text-[11px] font-bold uppercase tracking-wider text-[#A39F97]">Moves</h2>
+          <span className="text-[11px] text-[#7C786F]">{Math.ceil(game.moves.length / 2)} moves</span>
+        </div>
+        <MoveHistoryList
+          moves={game.moves}
+          containerRef={movesContainerRef}
+          selectedPly={shownPly}
+          onSelect={goToPly}
+          className="arena-scroll min-h-[140px] flex-1 py-1 max-lg:max-h-[260px]"
+        />
+        <div className="hidden items-center justify-between border-t border-[#3A3935] bg-[#21201D] px-3 py-2 lg:flex">
+          <MoveNav ply={shownPly} total={totalPlies} onGo={goToPly} />
+          <button type="button" onClick={flipBoard} className={iconBtn} aria-label="Flip board" title="Flip board">
+            <Icon d={ICON_FLIP} />
+          </button>
+        </div>
 
-          {/* Move History Table */}
-          <div className="flex-1 rounded-2xl border border-slate-800 bg-[#111A2E]/90 p-4 shadow-lg flex flex-col min-h-[220px] max-h-[340px]">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Move History
-              </h3>
-              <span className="text-xs text-slate-400">
-                {Math.ceil(game.moves.length / 2)} moves
-              </span>
-            </div>
+        {error && (
+          <p className="border-t border-[#FA412D]/30 bg-[#FA412D]/10 px-4 py-2 text-center text-xs font-semibold text-[#FA8A7A]">{error}</p>
+        )}
 
-            <MoveHistoryList
-              moves={game.moves}
-              containerRef={movesContainerRef}
-              className="mt-2 flex-1"
-            />
-          </div>
-
-          {/* Action Buttons: Resign, Restart, New Game */}
-          <div className="flex flex-col gap-2">
+        {/* actions + settings + post-game */}
+        <div className="arena-scroll flex flex-none flex-col gap-3 overflow-y-auto border-t border-[#3A3935] p-3 lg:max-h-[48%]">
+          <div className="grid grid-cols-2 gap-2">
             {!game.is_game_over ? (
-              <button
-                type="button"
-                onClick={() => setShowResignModal(true)}
-                className="w-full rounded-xl border border-rose-500/30 bg-rose-950/40 py-2.5 text-xs font-bold text-rose-300 transition hover:bg-rose-900/40"
-              >
-                Resign Game
-              </button>
-            ) : (
-              <div className="flex gap-2">
+              <>
                 <button
                   type="button"
-                  onClick={handleRestart}
-                  className="flex-1 rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-white transition hover:bg-slate-700"
+                  onClick={() => setShowResignModal(true)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#3A3935] py-2.5 text-xs font-bold text-[#E9E7E2] transition hover:bg-[#4A4840]"
                 >
-                  Restart Match
+                  <Icon d={ICON_FLAG} size={14} /> Resign
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (game.moves.length > 0 ? setShowRestartModal(true) : void handleRestart())}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#3A3935] py-2.5 text-xs font-bold text-[#E9E7E2] transition hover:bg-[#4A4840]"
+                >
+                  <Icon d={ICON_RESTART} size={14} /> Restart
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleRestart()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#3A3935] py-2.5 text-xs font-bold text-[#E9E7E2] transition hover:bg-[#4A4840]"
+                >
+                  <Icon d={ICON_RESTART} size={14} /> Rematch
                 </button>
                 <button
                   type="button"
                   onClick={() => router.push("/bots")}
-                  className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-500"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#81B64C] py-2.5 text-xs font-bold text-[#141311] shadow-[0_3px_0_#5D8A32] transition hover:bg-[#8FC45A]"
                 >
-                  New Opponent
+                  <Icon d={ICON_PLUS} size={14} /> New Opponent
                 </button>
-              </div>
+              </>
             )}
           </div>
 
-          {/* Post-Game Summary & Analysis Card */}
+          <details className="group rounded-[8px] border border-[#3A3935] bg-[#1F1E1B]">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-bold text-[#C9C5BC] hover:text-[#F2F0EB]">
+              <Icon d={ICON_GEAR} size={14} /> Game settings
+              <span className="ml-auto text-[#7C786F] transition-transform group-open:rotate-180">▾</span>
+            </summary>
+            <div className="space-y-2 border-t border-[#3A3935] px-3 py-2.5 text-xs text-[#C9C5BC]">
+              <div className="flex items-center justify-between gap-2">
+                <span>Board orientation</span>
+                <button type="button" onClick={flipBoard} className="rounded-[4px] bg-[#3A3935] px-2.5 py-1 font-semibold hover:bg-[#4A4840]">
+                  {orientation === game.player_color ? "Your side" : "Bot's side"} · Flip
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>Immersive view</span>
+                <button type="button" onClick={openZoom} className="rounded-[4px] bg-[#3A3935] px-2.5 py-1 font-semibold hover:bg-[#4A4840]">
+                  Open <span className="bz-kbd ml-1">F</span>
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>Time control</span>
+                <span className="font-semibold text-[#F2F0EB]">{game.time_control === "unlimited" ? "Unlimited" : game.time_control || "10+0"}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>Opponent</span>
+                <Link href="/bots" className="font-semibold text-[#81B64C] hover:underline">Change bot →</Link>
+              </div>
+            </div>
+          </details>
+
           {game.is_game_over && (
             <AnalysisCard
               game={game}
@@ -798,7 +974,7 @@ export default function BotGameClient({ gameId }: BotGameClientProps) {
             />
           )}
         </div>
-      </div>
+      </aside>
     </div>
 
     {/* ============ Immersive Zoom Mode (presentation only) ============ */}
@@ -1084,34 +1260,72 @@ export default function BotGameClient({ gameId }: BotGameClientProps) {
       </div>
     )}
 
-    {/* Confirmation Resign Modal (above both normal and zoom layouts) */}
-    {showResignModal && (
-      <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#111A2E] p-6 shadow-2xl">
-            <h3 className="font-display text-lg font-bold text-white">Resign Game?</h3>
-            <p className="mt-2 text-sm text-slate-300">
-              Are you sure you want to resign against {game.bot.name}? This will count as a loss.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setShowResignModal(false)}
-                className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
-              >
-                Cancel
-              </button>
+    {/* Pawn promotion choice (above both normal and zoom layouts) */}
+    {pendingPromotion && (
+      <PromotionPicker
+        color={game.player_color === "black" ? "black" : "white"}
+        square={pendingPromotion.to}
+        onSelect={choosePromotion}
+        onCancel={cancelPromotion}
+      />
+    )}
+
+    {/* Confirmation modals (above both normal and zoom layouts) */}
+    {(showResignModal || showRestartModal) && (
+      <div
+        className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+        onClick={() => {
+          setShowResignModal(false);
+          setShowRestartModal(false);
+        }}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="w-full max-w-sm rounded-[10px] border border-[#3A3935] bg-[#262421] p-6 shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <h3 className="font-display text-lg font-bold text-[#F2F0EB]">
+            {showResignModal ? "Resign game?" : "Restart this game?"}
+          </h3>
+          <p className="mt-2 text-sm text-[#C9C5BC]">
+            {showResignModal
+              ? `Are you sure you want to resign against ${game.bot.name}? This will count as a loss.`
+              : `The current game against ${game.bot.name} will be discarded and a new one started with the same settings.`}
+          </p>
+          <div className="mt-6 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setShowResignModal(false);
+                setShowRestartModal(false);
+              }}
+              className="rounded-[6px] bg-[#3A3935] px-4 py-2 text-xs font-semibold text-[#E9E7E2] transition hover:bg-[#4A4840]"
+            >
+              Cancel
+            </button>
+            {showResignModal ? (
               <button
                 type="button"
                 disabled={resigning}
                 onClick={handleResign}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-rose-500 disabled:opacity-50"
+                className="rounded-[6px] bg-[#D9443A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#E5534B] disabled:opacity-50"
               >
                 {resigning ? "Resigning..." : "Yes, Resign"}
               </button>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleRestart()}
+                className="rounded-[6px] bg-[#81B64C] px-4 py-2 text-xs font-bold text-[#141311] transition hover:bg-[#8FC45A]"
+              >
+                Restart
+              </button>
+            )}
           </div>
         </div>
-      )}
+      </div>
+    )}
     </>
   );
 }

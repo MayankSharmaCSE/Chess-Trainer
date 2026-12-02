@@ -106,11 +106,11 @@ export default function SolutionViewer({
 
   if (error && total === 0) {
     return (
-      <div className="rounded-2xl border border-amber-500/40 bg-amber-950/30 p-5 text-center">
+      <div className="rounded-[10px] border border-amber-500/40 bg-amber-950/30 p-5 text-center">
         <p className="text-sm font-bold text-amber-300">Solution unavailable</p>
-        <p className="mt-2 text-xs leading-relaxed text-slate-300">{error}</p>
+        <p className="mt-2 text-xs leading-relaxed text-[#C9C5BC]">{error}</p>
         <button type="button" onClick={onClose}
-          className="mt-4 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700">
+          className="mt-4 rounded-[8px] border border-[#4A4840] bg-[#3A3935] px-4 py-2 text-xs font-bold text-[#E9E7E2] transition hover:bg-[#4A4840]">
           Close
         </button>
       </div>
@@ -125,18 +125,18 @@ export default function SolutionViewer({
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-300">
             <Icon d={I_CHECK} size={11} /> Verified solution
           </span>
-          <span className="rounded-full border border-slate-700 bg-slate-800/70 px-2 py-1 text-[10px] font-semibold text-slate-400">
-            {source === "model" ? "Model technique" : "Stockfish line"} · from your position
+          <span className="rounded-full border border-[#4A4840] bg-[#3A3935]/70 px-2 py-1 text-[10px] font-semibold text-[#A39F97]">
+            {source === "model" ? "Model technique" : "Stockfish line"} · preview only, your game is unchanged
           </span>
         </div>
         <button type="button" onClick={onClose} title="Close solution (Esc)"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-slate-700">
+          className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#4A4840] bg-[#3A3935] px-2.5 py-1.5 text-xs font-bold text-[#E9E7E2] transition hover:bg-[#4A4840]">
           <Icon d={I_X} size={13} /> Close
         </button>
       </div>
 
       {/* Preview board */}
-      <div className="relative" style={{ ["--board-piece-size" as string]: "clamp(26px, 5.6vmin, 54px)" }}>
+      <div className="eg-solution-board relative">
         <InteractiveBoard
           fen={fen}
           orientation={playerColor}
@@ -147,34 +147,29 @@ export default function SolutionViewer({
           isCheckmate={current?.is_mate ?? false}
           highlightSquares={lastMove ?? []}
         />
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center p-2">
-          <span className="rounded-full border border-slate-700 bg-slate-950/85 px-3 py-1 text-[10px] font-bold text-slate-300">
-            Solution preview — your game is unchanged
-          </span>
-        </div>
       </div>
 
       {/* Navigation controls */}
       <div className="flex items-center justify-center gap-2">
         <button type="button" onClick={prev} disabled={index === 0} title="Previous move (←)"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 disabled:opacity-40">
+          className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#4A4840] bg-[#3A3935] px-3 py-2 text-xs font-bold text-[#E9E7E2] transition hover:bg-[#4A4840] disabled:opacity-40">
           <Icon d={I_PREV} size={14} /> Previous
         </button>
         <button type="button" onClick={() => setAutoplay((a) => !a)} disabled={atEnd && !autoplay} title="Autoplay (Space)"
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition ${
-            autoplay ? "border-amber-500/40 bg-amber-500/10 text-amber-300" : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+          className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-2 text-xs font-bold transition ${
+            autoplay ? "border-amber-500/40 bg-amber-500/10 text-amber-300" : "border-[#4A4840] bg-[#3A3935] text-[#E9E7E2] hover:bg-[#4A4840]"
           } disabled:opacity-40`}>
           <Icon d={autoplay ? I_PAUSE : I_PLAY} size={13} /> {autoplay ? "Pause" : "Autoplay"}
         </button>
         <button type="button" onClick={next} disabled={atEnd} title="Next move (→)"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 disabled:opacity-40">
+          className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#4A4840] bg-[#3A3935] px-3 py-2 text-xs font-bold text-[#E9E7E2] transition hover:bg-[#4A4840] disabled:opacity-40">
           Next <Icon d={I_NEXT} size={14} />
         </button>
-        <span className="ml-1 font-mono text-xs font-bold text-slate-400">{index} / {total}</span>
+        <span className="ml-1 font-mono text-xs font-bold text-[#A39F97]">{index} / {total}</span>
       </div>
 
       {/* Move list — player vs opponent clearly distinguished; long lines scroll */}
-      <div className="eg-scroll max-h-[220px] overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/60 p-2 font-mono text-xs">
+      <div className="eg-scroll max-h-[220px] overflow-y-auto rounded-[8px] border border-[#3A3935] bg-[#1F1E1B] p-2 font-mono text-xs">
         <div className="grid grid-cols-12 gap-1">
           {Array.from({ length: Math.ceil(total / 2) }).map((_, idx) => {
             const w = line[idx * 2];
@@ -183,13 +178,13 @@ export default function SolutionViewer({
             const bIdx = idx * 2 + 2;
             return (
               <div key={idx} className="contents">
-                <div className="col-span-2 py-1 font-semibold text-slate-500">{idx + 1}.</div>
+                <div className="col-span-2 py-1 font-semibold text-[#7C786F]">{idx + 1}.</div>
                 <button type="button" onClick={() => { setAutoplay(false); setIndex(wIdx); }}
                   ref={index === wIdx ? activeMoveRef : undefined}
                   className={`col-span-5 rounded px-2 py-1 text-left transition ${
                     index === wIdx ? "bg-amber-400/25 font-bold text-amber-300"
-                    : w?.is_mate ? "font-bold text-rose-300 hover:bg-slate-800"
-                    : w?.color === playerColor ? "text-emerald-300 hover:bg-slate-800" : "text-slate-300 hover:bg-slate-800"
+                    : w?.is_mate ? "font-bold text-rose-300 hover:bg-[#3A3935]"
+                    : w?.color === playerColor ? "text-emerald-300 hover:bg-[#3A3935]" : "text-[#C9C5BC] hover:bg-[#3A3935]"
                   }`}>
                   {w?.san ?? ""}{w?.is_mate ? " ✓" : w?.color === playerColor ? " ★" : ""}
                 </button>
@@ -197,8 +192,8 @@ export default function SolutionViewer({
                   ref={index === bIdx ? activeMoveRef : undefined}
                   className={`col-span-5 rounded px-2 py-1 text-left transition ${
                     index === bIdx ? "bg-amber-400/25 font-bold text-amber-300"
-                    : b?.is_mate ? "font-bold text-rose-300 hover:bg-slate-800"
-                    : b?.color === playerColor ? "text-emerald-300 hover:bg-slate-800" : "text-slate-400 hover:bg-slate-800"
+                    : b?.is_mate ? "font-bold text-rose-300 hover:bg-[#3A3935]"
+                    : b?.color === playerColor ? "text-emerald-300 hover:bg-[#3A3935]" : "text-[#A39F97] hover:bg-[#3A3935]"
                   }`}>
                   {b?.san ?? ""}{b?.is_mate ? " ✓" : b?.color === playerColor ? " ★" : ""}
                 </button>
@@ -206,12 +201,12 @@ export default function SolutionViewer({
             );
           })}
         </div>
-        <p className="mt-1 px-1 text-[10px] text-slate-500">★ your moves · ✓ checkmate · click any move to jump · ← → to navigate</p>
+        <p className="mt-1 px-1 text-[10px] text-[#7C786F]">★ your moves · ✓ checkmate · click any move to jump · ← → to navigate</p>
       </div>
 
       {/* Objective status */}
       {atEnd && total > 0 && (
-        <div className={`flex items-start gap-2 rounded-xl border p-3 text-xs leading-relaxed ${
+        <div className={`flex items-start gap-2 rounded-[8px] border p-3 text-xs leading-relaxed ${
           objectiveAchieved ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-300" : "border-amber-500/40 bg-amber-950/30 text-amber-300"
         }`}>
           <Icon d={objectiveAchieved ? I_CHECK : I_TARGET} size={15} />
@@ -224,7 +219,7 @@ export default function SolutionViewer({
           </span>
         </div>
       )}
-      {note && <p className="text-[11px] italic leading-relaxed text-slate-500">{note}</p>}
+      {note && <p className="text-[11px] italic leading-relaxed text-[#7C786F]">{note}</p>}
     </div>
   );
 }

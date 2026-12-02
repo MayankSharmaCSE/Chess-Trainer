@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function EndgamePage() {
   return (
-    <div className="min-h-screen bg-[#0A0F1D] font-body text-slate-100 antialiased selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen bg-[#1E1D1A] font-body text-[#E9E7E2] antialiased selection:bg-emerald-500 selection:text-white">
       <EndgameTrainerClient />
     </div>
   );

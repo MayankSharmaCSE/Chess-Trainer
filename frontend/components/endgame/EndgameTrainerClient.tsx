@@ -40,6 +40,8 @@ const I_SOUND = "M11 5 6 9H2v6h4l5 4z|M15.5 8.5a5 5 0 0 1 0 7|M19 5a9 9 0 0 1 0 
 const I_MUTE = "M11 5 6 9H2v6h4l5 4z|M23 9l-6 6|M17 9l6 6";
 const I_TARGET = "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z|M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z|M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z";
 const I_SHIELD = "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z";
+const I_EXPAND = "M4 9V4h5|M20 9V4h-5|M4 15v5h5|M20 15v5h-5";
+const I_MINIMIZE = "M9 4v5H4|M15 4v5h5|M9 20v-5H4|M15 20v-5h5";
 const I_SWORDS = "M14.5 17.5 3 6V3h3l11.5 11.5|M13 19l6-6|M16 16l4 4|M19 21l2-2";
 
 const KIND_META: Record<string, { label: string; icon: string; cls: string }> = {
@@ -311,16 +313,29 @@ export default function EndgameTrainerClient() {
 
   const accent = useMemo(() => accentOf(activeCat?.accent ?? "emerald"), [activeCat?.accent]);
 
+  /* ---- browser fullscreen for the whole trainer ---- */
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(document.fullscreenElement === rootRef.current && rootRef.current !== null);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void rootRef.current?.requestFullscreen?.().catch(() => { /* not allowed — ignore */ });
+  }, []);
+
   /* ------------------------------ render gates ------------------------------ */
   if (loading) {
     return (
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-4 lg:h-screen lg:flex-row">
-        <div className="flex flex-1 items-center justify-center">
-          <div className="eg-board-wrap aspect-square animate-pulse rounded-2xl border border-slate-800 bg-[#111A2E]/70" />
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-3 lg:h-dvh lg:flex-row lg:justify-center lg:p-4">
+        <div className="eg-board-col flex flex-col justify-center">
+          <div className="aspect-square w-full animate-pulse rounded-[4px] bg-[#262421]" />
         </div>
-        <div className="w-full shrink-0 space-y-3 lg:w-[400px]">
+        <div className="eg-panel-w w-full space-y-2 rounded-[10px] border border-[#3A3935] bg-[#262421] p-3">
           {[0, 1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="h-14 animate-pulse rounded-xl border border-slate-800 bg-[#111A2E]/70" />
+            <div key={i} className="h-14 animate-pulse rounded-[6px] bg-[#2F2D2A]" />
           ))}
         </div>
       </div>
@@ -329,15 +344,15 @@ export default function EndgameTrainerClient() {
   if (unauth) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16">
-        <div className="eg-pop rounded-3xl border border-slate-800 bg-[#111A2E] p-8 text-center shadow-2xl">
-          <span className="font-chesspieces text-5xl text-emerald-400">♚</span>
-          <h2 className="mt-3 font-display text-xl font-bold text-white">Sign in to train</h2>
-          <p className="mt-2 text-sm text-slate-300">
+        <div className="eg-pop rounded-[10px] border border-[#3A3935] bg-[#262421] p-8 text-center shadow-2xl">
+          <span className="font-chesspieces text-5xl text-[#81B64C]">♚</span>
+          <h2 className="mt-3 font-display text-xl font-bold text-[#F2F0EB]">Sign in to train</h2>
+          <p className="mt-2 text-sm text-[#C9C5BC]">
             Endgame training saves your progress, stars and streaks to your account.
           </p>
           <div className="mt-6 flex justify-center gap-3">
-            <Link href="/login" className="rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400">Log in</Link>
-            <Link href="/signup" className="rounded-xl border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-800">Create account</Link>
+            <Link href="/login" className="rounded-[6px] bg-[#81B64C] px-5 py-2.5 text-sm font-bold text-[#141311] transition hover:bg-[#8FC45A]">Log in</Link>
+            <Link href="/signup" className="rounded-[6px] bg-[#3A3935] px-5 py-2.5 text-sm font-semibold text-[#E9E7E2] transition hover:bg-[#4A4840]">Create account</Link>
           </div>
         </div>
       </div>
@@ -346,11 +361,11 @@ export default function EndgameTrainerClient() {
   if (error || !taxonomy) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16">
-        <div className="rounded-2xl border border-rose-500/40 bg-rose-950/40 p-6 text-center text-rose-300">
+        <div className="rounded-[10px] border border-[#FA412D]/40 bg-[#FA412D]/10 p-6 text-center text-[#FA8A7A]">
           <p className="text-lg font-bold">Unable to load Endgames</p>
           <p className="mt-2 text-sm">{error}</p>
           <button type="button" onClick={() => window.location.reload()}
-            className="mt-4 rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">Retry</button>
+            className="mt-4 rounded-[6px] bg-[#3A3935] px-4 py-2 text-sm font-semibold text-[#E9E7E2] hover:bg-[#4A4840]">Retry</button>
         </div>
       </div>
     );
@@ -364,38 +379,79 @@ export default function EndgameTrainerClient() {
   const feedback = a?.feedback;
   const solutionOpen = !!reveal && (reveal.solution.length > 0 || !!reveal.error);
   const totalSolved = taxonomy.categories.reduce((n, c) => n + c.completed, 0);
+  const allTopics = taxonomy.categories.flatMap((c) => c.subcategories);
+  const topicsSolved = allTopics.filter((s) => s.progress.completed > 0).length;
   const kindMeta = activeSub ? KIND_META[activeSub.kind] ?? KIND_META.win : KIND_META.win;
+  const playerColor = drill?.player_color ?? "white";
+  const opponentColor = playerColor === "white" ? "black" : "white";
+  // Live progress of the topic being trained (taxonomy refreshes after a solve).
+  const liveSub = activeSub
+    ? taxonomy.categories.flatMap((c) => c.subcategories).find((s) => s.id === activeSub.id) ?? activeSub
+    : null;
 
-  const statusChip = busy ? { text: "Generating…", cls: "border-violet-500/30 bg-violet-500/10 text-violet-300" }
-    : mode === "browse" ? { text: "Pick a topic to train", cls: "border-slate-700 bg-slate-800/60 text-slate-400" }
-    : moving ? { text: "Defender thinking…", cls: "border-amber-500/30 bg-amber-500/10 text-amber-300" }
-    : a?.status === "completed" ? { text: "Objective achieved!", cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" }
-    : a?.status === "failed" ? { text: a.fail_reason?.replace(/_/g, " ") ?? "Failed", cls: "border-rose-500/30 bg-rose-500/10 text-rose-300" }
-    : a?.is_check ? { text: "Check!", cls: "border-rose-500/30 bg-rose-500/10 text-rose-300" }
-    : inProgress && playerTurn ? { text: "Your turn", cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" }
-    : { text: "In progress", cls: "border-slate-700 bg-slate-800/60 text-slate-300" };
+  const statusChip = busy ? { text: "Generating…", cls: "bg-violet-500/15 text-violet-300" }
+    : mode === "browse" ? { text: "Pick a topic", cls: "bg-[#3A3935] text-[#A39F97]" }
+    : moving ? { text: "Defender thinking…", cls: "bg-[#F7C631]/15 text-[#F7C631]" }
+    : a?.status === "completed" ? { text: "Objective achieved!", cls: "bg-[#81B64C]/15 text-[#81B64C]" }
+    : a?.status === "failed" ? { text: a.fail_reason?.replace(/_/g, " ") ?? "Failed", cls: "bg-[#FA412D]/15 text-[#FA8A7A]" }
+    : a?.is_check ? { text: "Check!", cls: "bg-[#FA412D]/15 text-[#FA8A7A]" }
+    : inProgress && playerTurn ? { text: "Your turn", cls: "bg-[#81B64C]/15 text-[#81B64C]" }
+    : { text: "In progress", cls: "bg-[#3A3935] text-[#C9C5BC]" };
+
+  const ctrlBtn =
+    "inline-flex items-center gap-1.5 rounded-[6px] bg-[#3A3935] px-2.5 py-1.5 text-xs font-semibold text-[#E9E7E2] transition hover:bg-[#4A4840] disabled:opacity-40 disabled:hover:bg-[#3A3935]";
+  const panelBtn =
+    "inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#3A3935] py-2.5 text-xs font-bold text-[#E9E7E2] transition hover:bg-[#4A4840] disabled:opacity-45 disabled:hover:bg-[#3A3935]";
+
+  const colorDot = (c: "white" | "black") => (
+    <span className={`inline-block h-3 w-3 flex-none rounded-[3px] border ${c === "white" ? "border-[#C9C5BC] bg-[#F2F0EB]" : "border-[#6E6A64] bg-[#2E2B28]"}`} />
+  );
+
+  const feedbackLine = moveError ? (
+    <p className="rounded-[6px] bg-[#FA412D]/12 px-3 py-2 text-center text-xs font-semibold text-[#FA8A7A]">{moveError}</p>
+  ) : feedback && mode === "train" ? (
+    <p className={`rounded-[6px] px-3 py-2 text-center text-xs font-semibold ${
+      feedback.tone === "good" ? "bg-[#81B64C]/12 text-[#9CCB6A]"
+      : feedback.tone === "warn" ? "bg-[#F7C631]/12 text-[#F7C631]"
+      : feedback.tone === "bad" ? "bg-[#FA412D]/12 text-[#FA8A7A]"
+      : "bg-[#2F2D2A] text-[#C9C5BC]"
+    }`}>{feedback.message}</p>
+  ) : (
+    <p className="rounded-[6px] bg-[#2F2D2A] px-3 py-2 text-center text-xs text-[#A39F97]">
+      {mode === "train"
+        ? "Click or drag a piece to move. Legal squares are highlighted."
+        : "Every position is generated fresh, validated and Stockfish-verified."}
+    </p>
+  );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col lg:h-screen lg:flex-row lg:overflow-hidden">
+    <div
+      ref={rootRef}
+      className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 bg-[#1E1D1A] p-3 lg:h-dvh lg:flex-row lg:items-stretch lg:justify-center lg:gap-5 lg:overflow-hidden lg:p-4"
+    >
       {/* ============================ LEFT: BOARD ============================ */}
-      <main className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 px-3 py-4 sm:px-6 lg:overflow-y-auto">
-        {/* Top strip */}
-        <div className="eg-board-wrap flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
+      <main className="eg-board-col flex flex-none flex-col justify-center gap-2 lg:min-h-0">
+        {/* Challenge strip */}
+        <div className="flex min-h-[44px] items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <BackButton tone="dark" size="sm" fallbackHref="/dashboard" />
-            <Link href="/dashboard" className="hidden transition hover:text-slate-200 sm:inline">Dashboard</Link>
-            <span className="hidden sm:inline">/</span>
-            <button type="button" onClick={backToBrowse} className="font-semibold text-slate-200 transition hover:text-white">Endgames</button>
-            {mode === "train" && activeCat && activeSub && (
-              <>
-                <span>/</span>
-                <span className="truncate">{activeCat.title}</span>
-                <span>/</span>
-                <span className={`truncate font-semibold ${accent.text}`}>{activeSub.title}</span>
-              </>
-            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-[#F2F0EB]">
+                {mode === "train" && activeSub ? activeSub.title : "Endgame Drills"}
+                {mode === "train" && activeCat && <span className="ml-2 text-xs font-normal text-[#A39F97]">{activeCat.title}</span>}
+              </p>
+              {mode === "train" && drill ? (
+                <p className="flex items-center gap-1.5 text-[11px] text-[#A39F97]">
+                  {colorDot(playerColor)} You play {playerColor === "white" ? "White" : "Black"}
+                  <span className="text-[#5C5A55]">vs</span>
+                  {colorDot(opponentColor)} Defender {opponentColor === "white" ? "White" : "Black"}
+                </p>
+              ) : (
+                <p className="text-[11px] text-[#A39F97]">Choose a topic on the right to start training</p>
+              )}
+            </div>
           </div>
-          <span className={`inline-flex flex-none items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${statusChip.cls}`}>
+          <span className={`inline-flex flex-none items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${statusChip.cls}`}>
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
             {statusChip.text}
           </span>
@@ -403,7 +459,7 @@ export default function EndgameTrainerClient() {
 
         {/* Board — or the verified solution replay when Show Solution is active */}
         {solutionOpen && reveal ? (
-          <div className="eg-board-wrap">
+          <div className="eg-scroll lg:min-h-0 lg:overflow-y-auto">
             <SolutionViewer
               startFen={reveal.start_fen ?? boardFen}
               moves={reveal.solution}
@@ -417,7 +473,7 @@ export default function EndgameTrainerClient() {
             />
           </div>
         ) : (
-        <div className="eg-board-wrap relative" style={{ ["--board-piece-size" as string]: "clamp(28px, 6.4vmin, 62px)" }}>
+        <div className="relative">
           <InteractiveBoard
             fen={boardFen}
             orientation={orientation}
@@ -432,18 +488,18 @@ export default function EndgameTrainerClient() {
 
           {/* Generating overlay */}
           {busy && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-slate-950/70 backdrop-blur-sm">
+            <div className="absolute inset-0 z-30 flex items-center justify-center rounded-[4px] bg-[#161512]/70 backdrop-blur-sm">
               <div className="flex flex-col items-center gap-3">
-                <span className="h-9 w-9 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent" />
-                <p className="text-xs font-bold text-slate-200">Generating a verified challenge…</p>
+                <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#81B64C] border-t-transparent" />
+                <p className="text-xs font-bold text-[#F2F0EB]">Generating a verified challenge…</p>
               </div>
             </div>
           )}
 
           {/* Idle hint */}
           {mode === "browse" && !a && !busy && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center rounded-b-2xl bg-gradient-to-t from-slate-950/80 to-transparent p-4">
-              <span className="rounded-full border border-emerald-500/40 bg-slate-950/90 px-4 py-1.5 text-xs font-bold text-emerald-300">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-black/55 to-transparent p-4">
+              <span className="rounded-full bg-[#262421]/95 px-4 py-1.5 text-xs font-bold text-[#F2F0EB] ring-1 ring-[#4A4840]">
                 Select a topic on the right to start training
               </span>
             </div>
@@ -451,80 +507,77 @@ export default function EndgameTrainerClient() {
 
           {/* Promotion picker */}
           {pendingPromo && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center rounded-2xl bg-slate-950/80 backdrop-blur-sm">
-              <div className="eg-pop rounded-2xl border border-slate-700 bg-[#111A2E] p-4 text-center shadow-2xl">
-                <p className="text-sm font-bold text-white">Promote to</p>
+            <div className="absolute inset-0 z-40 flex items-center justify-center rounded-[4px] bg-black/60 backdrop-blur-sm">
+              <div className="eg-pop rounded-[10px] border border-[#3A3935] bg-[#262421] p-4 text-center shadow-2xl">
+                <p className="text-sm font-bold text-[#F2F0EB]">Promote to</p>
                 <div className="mt-3 flex gap-2">
                   {PROMO_PIECES.filter((p) => pendingPromo.options.includes(`${pendingPromo.from}${pendingPromo.to}${p.suffix}`)).map((p) => (
                     <button key={p.suffix} type="button"
                       onClick={() => doMove(`${pendingPromo.from}${pendingPromo.to}${p.suffix}`)}
-                      className="flex flex-col items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 transition hover:border-emerald-500 hover:bg-emerald-500/10">
-                      <span className="font-chesspieces text-3xl text-white">{p.glyph}</span>
-                      <span className="text-[10px] font-semibold text-slate-300">{p.label}</span>
+                      className="flex flex-col items-center gap-1 rounded-[6px] border border-transparent px-3 py-2 transition odd:bg-[#EEEED2] even:bg-[#8CA395] hover:border-[#81B64C]">
+                      <span className="font-chesspieces text-3xl text-[#2E2B28]">{p.glyph}</span>
+                      <span className="text-[10px] font-bold text-[#312E2B]">{p.label}</span>
                     </button>
                   ))}
                 </div>
                 <button type="button" onClick={() => setPendingPromo(null)}
-                  className="mt-3 text-xs font-semibold text-slate-400 hover:text-slate-200">Cancel</button>
+                  className="mt-3 text-xs font-semibold text-[#A39F97] hover:text-[#F2F0EB]">Cancel</button>
               </div>
             </div>
           )}
 
           {/* Result modal */}
           {showResult && a && a.status !== "in_progress" && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center rounded-2xl bg-slate-950/75 p-4 backdrop-blur-sm">
-              <div className={`eg-pop w-full max-w-sm rounded-2xl border p-6 text-center shadow-2xl ${
-                a.status === "completed" ? "border-emerald-500/40 bg-[#0D1A14]" : "border-rose-500/40 bg-[#1A0D12]"
+            <div className="absolute inset-0 z-40 flex items-center justify-center rounded-[4px] bg-black/60 p-4 backdrop-blur-sm">
+              <div className={`eg-pop w-full max-w-sm rounded-[10px] border bg-[#262421] p-6 text-center shadow-2xl ${
+                a.status === "completed" ? "border-[#81B64C]/50" : "border-[#FA412D]/40"
               }`}>
                 {a.status === "completed" ? (
                   <>
                     <p className="text-4xl">🏆</p>
-                    <h3 className="mt-2 font-display text-xl font-extrabold text-white">
+                    <h3 className="mt-2 font-display text-xl font-extrabold text-[#F2F0EB]">
                       {a.objective.type === "defend" ? "Draw Secured!" : "Challenge Complete!"}
                     </h3>
                     <div className="mt-3"><Stars n={a.stars ?? 1} big /></div>
                     <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                      <div className="rounded-lg bg-slate-950/60 p-2">
-                        <p className="text-[9px] uppercase text-slate-500">Moves</p>
-                        <p className="text-sm font-extrabold text-white">{a.player_moves}</p>
+                      <div className="rounded-[6px] bg-[#1F1E1B] p-2">
+                        <p className="text-[9px] uppercase text-[#7C786F]">Moves</p>
+                        <p className="text-sm font-extrabold text-[#F2F0EB]">{a.player_moves}</p>
                       </div>
-                      <div className="rounded-lg bg-slate-950/60 p-2">
-                        <p className="text-[9px] uppercase text-slate-500">Time</p>
-                        <p className="text-sm font-extrabold text-white">{formatClock(a.elapsed_seconds)}</p>
+                      <div className="rounded-[6px] bg-[#1F1E1B] p-2">
+                        <p className="text-[9px] uppercase text-[#7C786F]">Time</p>
+                        <p className="text-sm font-extrabold text-[#F2F0EB]">{formatClock(a.elapsed_seconds)}</p>
                       </div>
-                      <div className="rounded-lg bg-slate-950/60 p-2">
-                        <p className="text-[9px] uppercase text-slate-500">Accuracy</p>
-                        <p className="text-sm font-extrabold text-emerald-400">{a.accuracy != null ? `${a.accuracy}%` : "—"}</p>
+                      <div className="rounded-[6px] bg-[#1F1E1B] p-2">
+                        <p className="text-[9px] uppercase text-[#7C786F]">Accuracy</p>
+                        <p className="text-sm font-extrabold text-[#81B64C]">{a.accuracy != null ? `${a.accuracy}%` : "—"}</p>
                       </div>
                     </div>
                   </>
                 ) : (
                   <>
-                    <span className="inline-grid h-12 w-12 place-items-center rounded-full border border-rose-500/40 bg-rose-500/10 text-rose-300">
+                    <span className="inline-grid h-12 w-12 place-items-center rounded-full bg-[#FA412D]/12 text-[#FA8A7A]">
                       <Icon d={I_X} size={22} />
                     </span>
-                    <h3 className="mt-2 font-display text-xl font-extrabold text-white">Not this time</h3>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-300">{feedback?.message}</p>
+                    <h3 className="mt-2 font-display text-xl font-extrabold text-[#F2F0EB]">Not this time</h3>
+                    <p className="mt-2 text-xs leading-relaxed text-[#C9C5BC]">{feedback?.message}</p>
                   </>
                 )}
                 <div className="mt-5 flex flex-col gap-2">
                   <button type="button" onClick={newChallenge} disabled={busy}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95 disabled:opacity-60">
-                    <Icon d={I_DICE} size={15} /> Next Position <Icon d={I_ARROW} size={14} />
+                    className="inline-flex items-center justify-center gap-2 rounded-[6px] bg-[#81B64C] py-2.5 text-sm font-bold text-[#141311] shadow-[0_3px_0_#5D8A32] transition hover:bg-[#8FC45A] active:translate-y-px disabled:opacity-60">
+                    <Icon d={I_DICE} size={15} /> Next Challenge <Icon d={I_ARROW} size={14} />
                   </button>
                   <div className="flex gap-2">
-                    <button type="button" onClick={doReset}
-                      className="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700">
+                    <button type="button" onClick={doReset} className={`flex-1 ${panelBtn}`}>
                       {a.status === "completed" ? "Replay" : "Retry"}
                     </button>
                     {a.status === "failed" && (
-                      <button type="button" onClick={() => { setShowResult(false); void doReveal(); }}
-                        className="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700">
+                      <button type="button" onClick={() => { setShowResult(false); void doReveal(); }} className={`flex-1 ${panelBtn}`}>
                         Show Solution
                       </button>
                     )}
-                    <button type="button" onClick={() => setShowResult(false)}
-                      className="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700">
+                    <button type="button" onClick={() => setShowResult(false)} className={`flex-1 ${panelBtn}`}>
                       View board
                     </button>
                   </div>
@@ -537,130 +590,151 @@ export default function EndgameTrainerClient() {
 
         {/* Board control bar */}
         {!solutionOpen && (
-        <div className="eg-board-wrap flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#111A2E]/90 px-3 py-2">
-          <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => setOrientation((o) => o === "white" ? "black" : "white")} title="Flip board (F)"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700">
+        <div className="flex min-h-[40px] flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => setOrientation((o) => o === "white" ? "black" : "white")} title="Flip board (F)" className={ctrlBtn}>
               <Icon d={I_FLIP} size={13} /> Flip
             </button>
-            <button type="button" onClick={doReset} disabled={!a || moving} title="Reset position (R)"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-40">
+            <button type="button" onClick={doReset} disabled={!a || moving} title="Reset position (R)" className={ctrlBtn}>
               <Icon d={I_RESET} size={13} /> Reset
+            </button>
+            <button type="button" onClick={toggleFullscreen} aria-pressed={isFullscreen}
+              title={isFullscreen ? "Exit fullscreen" : "Fullscreen"} className={ctrlBtn}>
+              <Icon d={isFullscreen ? I_MINIMIZE : I_EXPAND} size={13} /> {isFullscreen ? "Exit" : "Fullscreen"}
             </button>
             <button type="button" onClick={toggleSound} title={soundOn ? "Mute sounds" : "Enable sounds"}
               aria-pressed={soundOn}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                soundOn ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-slate-700 bg-slate-800 text-slate-400 hover:bg-slate-700"
-              }`}>
-              <Icon d={soundOn ? I_SOUND : I_MUTE} size={13} /> {soundOn ? "Sound" : "Muted"}
+              className={`${ctrlBtn} ${soundOn ? "" : "text-[#7C786F]"}`}>
+              <Icon d={soundOn ? I_SOUND : I_MUTE} size={13} /> {soundOn ? "Sound on" : "Muted"}
             </button>
           </div>
-          <div className="flex items-center gap-3 text-xs text-slate-400">
+          <div className="flex items-center gap-3 text-xs text-[#A39F97]">
             {a && (
               <span className="hidden items-center gap-1 sm:inline-flex">
-                <span className="font-chesspieces tracking-wider text-slate-300">
+                <span className="font-chesspieces tracking-wider text-[#C9C5BC]">
                   {a.captured_black.map((p) => PIECE_SYMBOLS[p] ?? p).join("")}
                 </span>
-                {a.material_advantage > 0 && <span className="font-bold text-emerald-400">+{a.material_advantage}</span>}
+                {a.material_advantage > 0 && <span className="font-bold text-[#81B64C]">+{a.material_advantage}</span>}
               </span>
             )}
-            <span className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-300">
+            <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#1A1917] px-2 py-1 font-mono font-bold text-[#E9E7E2]">
               <Icon d={I_CLOCK} size={13} /> {formatClock(clock)}
             </span>
           </div>
         </div>
         )}
 
-        {/* Feedback line */}
-        <div aria-live="polite" className="eg-board-wrap min-h-[2.25rem]">
-          {moveError ? (
-            <p className="rounded-lg border border-rose-500/30 bg-rose-950/30 px-3 py-2 text-center text-xs font-semibold text-rose-300">{moveError}</p>
-          ) : feedback && mode === "train" ? (
-            <p className={`rounded-lg border px-3 py-2 text-center text-xs font-semibold ${
-              feedback.tone === "good" ? "border-emerald-500/30 bg-emerald-950/30 text-emerald-300"
-              : feedback.tone === "warn" ? "border-amber-500/30 bg-amber-950/30 text-amber-300"
-              : feedback.tone === "bad" ? "border-rose-500/30 bg-rose-950/30 text-rose-300"
-              : "border-slate-800 bg-slate-900/60 text-slate-300"
-            }`}>{feedback.message}</p>
-          ) : (
-            <p className="rounded-lg border border-slate-800/70 bg-slate-900/40 px-3 py-2 text-center text-xs text-slate-500">
-              {mode === "train"
-                ? "Click or drag a piece to move. Legal squares are highlighted."
-                : "Every position is generated fresh, validated and Stockfish-verified."}
-            </p>
-          )}
-        </div>
+        {/* Feedback line (desktop shows it in the panel) */}
+        <div aria-live="polite" className="lg:hidden">{feedbackLine}</div>
       </main>
 
       {/* ============================ RIGHT: PANEL ============================ */}
-      <aside ref={panelRef} className="eg-panel w-full shrink-0 border-t border-slate-800 bg-[#0D1424] lg:w-[400px] lg:overflow-y-auto lg:border-l lg:border-t-0">
-        {/* Panel header */}
-        <div className="sticky top-0 z-10 border-b border-slate-800 bg-[#0D1424]/95 px-5 py-4 backdrop-blur">
+      <aside ref={panelRef} className="eg-panel eg-panel-w flex w-full min-w-0 flex-col overflow-y-auto rounded-[10px] border border-[#3A3935] bg-[#262421] lg:min-h-0">
+        {/* Panel header: title, engine status, progress, difficulty */}
+        <div className="sticky top-0 z-10 border-b border-[#3A3935] bg-[#262421] px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">Endgames</h1>
-            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-              taxonomy.engine_available ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+            <h1 className="font-display text-xl font-extrabold tracking-tight text-[#F2F0EB]">Endgames</h1>
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+              taxonomy.engine_available ? "bg-[#81B64C]/15 text-[#81B64C]" : "bg-[#F7C631]/15 text-[#F7C631]"
             }`}>
               <span className="h-1.5 w-1.5 rounded-full bg-current" />
               {taxonomy.engine_available ? "Stockfish verified" : "Engine offline"}
             </span>
           </div>
-          <p className="mt-1 text-xs text-slate-400">
-            {totalSolved > 0 ? `${totalSolved} challenges solved · ` : ""}randomized positions, endless practice
-          </p>
+          <div className="mt-2.5">
+            <div className="flex items-center justify-between text-[11px] text-[#A39F97]">
+              <span>Training progress</span>
+              <span className="font-semibold text-[#E9E7E2]">
+                {topicsSolved}/{allTopics.length} topics · {totalSolved} solved
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#1A1917]">
+              <div className="h-full rounded-full bg-[#81B64C] transition-all duration-500"
+                style={{ width: `${allTopics.length ? (topicsSolved / allTopics.length) * 100 : 0}%` }} />
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-[#A39F97]">Difficulty</span>
+            <div role="radiogroup" aria-label="Challenge difficulty" className="flex rounded-[6px] bg-[#1A1917] p-0.5">
+              {DIFFICULTIES.map((d) => (
+                <button key={d} type="button" role="radio" aria-checked={difficulty === d} onClick={() => setDifficulty(d)}
+                  className={`rounded-[4px] px-2.5 py-1 text-[11px] font-bold transition ${
+                    difficulty === d ? "bg-[#3A3935] text-[#F2F0EB]" : "text-[#7C786F] hover:text-[#C9C5BC]"
+                  }`}>
+                  {d}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {mode === "browse" ? (
           /* ------------------------- BROWSE: categories ------------------------- */
-          <nav className="px-3 py-3" aria-label="Endgame categories">
+          <nav className="px-2 py-2" aria-label="Endgame categories">
             {taxonomy.categories.map((cat) => {
               const open = expanded === cat.id;
               const ca = accentOf(cat.accent);
+              const solvedTopics = cat.subcategories.filter((s) => s.progress.completed > 0).length;
               return (
-                <div key={cat.id} className="border-b border-slate-800/60 last:border-b-0">
+                <div key={cat.id} className="border-b border-[#3A3935] last:border-b-0">
                   <button type="button" onClick={() => setExpanded(open ? null : cat.id)}
                     aria-expanded={open}
-                    className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-slate-800/50">
-                    <span className={`font-chesspieces grid h-10 w-10 flex-none place-items-center rounded-xl border text-2xl ${ca.chip}`}>
+                    className="flex w-full items-center gap-3 rounded-[6px] px-2 py-2.5 text-left transition hover:bg-[#2F2D2A]">
+                    <span className={`font-chesspieces grid h-10 w-10 flex-none place-items-center rounded-[6px] text-2xl ${ca.chip}`}>
                       {cat.glyph}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold text-slate-100">{cat.title}</span>
-                      <span className="block text-[11px] text-slate-500">
-                        {cat.subcategories.length} topics{cat.completed > 0 ? ` · ${cat.completed} solved` : ""}
+                      <span className="block truncate text-sm font-bold text-[#F2F0EB]">{cat.title}</span>
+                      <span className="mt-1 flex items-center gap-2">
+                        <span className="h-1 w-16 overflow-hidden rounded-full bg-[#1A1917]">
+                          <span className="block h-full rounded-full bg-[#81B64C]"
+                            style={{ width: `${(solvedTopics / Math.max(1, cat.subcategories.length)) * 100}%` }} />
+                        </span>
+                        <span className="text-[10px] text-[#7C786F]">
+                          {solvedTopics}/{cat.subcategories.length} topics{cat.completed > 0 ? ` · ${cat.completed} solved` : ""}
+                        </span>
                       </span>
                     </span>
-                    <span className={`flex-none text-slate-500 transition-transform duration-300 ${open ? "rotate-180" : ""}`}>
+                    <span className={`flex-none text-[#7C786F] transition-transform duration-300 ${open ? "rotate-180" : ""}`}>
                       <Icon d={I_CHEVRON} size={16} />
                     </span>
                   </button>
                   <div className={`grid transition-all duration-300 ease-in-out ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
                     <div className="overflow-hidden" inert={!open} aria-hidden={!open}>
-                      <div className="space-y-1 pb-3 pl-4 pr-1">
-                        <p className={`px-2 pb-1 text-[11px] italic leading-snug text-slate-500`}>{cat.tagline}</p>
+                      <div className="space-y-1 pb-2 pl-3 pr-1">
+                        <p className="px-2 pb-1 text-[11px] italic leading-snug text-[#7C786F]">{cat.tagline}</p>
                         {cat.subcategories.map((sub) => {
                           const km = KIND_META[sub.kind] ?? KIND_META.win;
                           const isActive = activeSub?.id === sub.id;
+                          const done = sub.progress.completed > 0;
                           return (
                             <button key={sub.id} type="button" disabled={busy}
                               onClick={() => void loadChallenge(cat, sub)}
-                              className={`group flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition disabled:opacity-50 ${
-                                isActive
-                                  ? `${ca.border} ${ca.bg}`
-                                  : "border-transparent hover:border-slate-700 hover:bg-slate-800/60"
+                              className={`group flex w-full items-center gap-2.5 rounded-[6px] px-2.5 py-2 text-left transition disabled:opacity-50 ${
+                                isActive ? "bg-[#3A3935]" : "hover:bg-[#2F2D2A]"
                               }`}>
-                              <span className={`grid h-7 w-7 flex-none place-items-center rounded-md border ${km.cls}`}>
-                                <Icon d={km.icon} size={13} />
+                              <span className={`grid h-7 w-7 flex-none place-items-center rounded-full ${
+                                done ? "bg-[#81B64C] text-[#141311]" : "bg-[#1A1917] text-[#5C5A55]"
+                              }`} aria-label={done ? "Completed" : "Not started"}>
+                                <Icon d={done ? I_CHECK : km.icon} size={13} />
                               </span>
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[13px] font-semibold text-slate-200 group-hover:text-white">{sub.title}</span>
-                                <span className="block truncate text-[10px] text-slate-500">{sub.blurb}</span>
-                              </span>
-                              {sub.progress.completed > 0 && (
-                                <span className="inline-flex flex-none items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                                  <Icon d={I_CHECK} size={10} /> {sub.progress.completed}
+                                <span className="flex items-center gap-1.5">
+                                  <span className="truncate text-[13px] font-semibold text-[#E9E7E2] group-hover:text-white">{sub.title}</span>
+                                  <span className={`flex-none rounded-[3px] border px-1 text-[9px] font-bold uppercase ${km.cls}`}>{km.label}</span>
                                 </span>
-                              )}
+                                <span className="block truncate text-[11px] text-[#7C786F]">{sub.blurb}</span>
+                              </span>
+                              <span className="flex flex-none flex-col items-end text-[10px] leading-tight">
+                                {done ? (
+                                  <>
+                                    <span className="font-bold text-[#81B64C]">{sub.progress.completed} solved</span>
+                                    {sub.progress.stars > 0 && <span className="text-[#F7C631]">★ {sub.progress.stars}</span>}
+                                  </>
+                                ) : (
+                                  <span className="text-[#5C5A55]">{sub.progress.attempts > 0 ? `${sub.progress.attempts} tried` : "New"}</span>
+                                )}
+                              </span>
                             </button>
                           );
                         })}
@@ -670,7 +744,7 @@ export default function EndgameTrainerClient() {
                 </div>
               );
             })}
-            <p className="px-2 pt-4 text-[11px] leading-relaxed text-slate-600">
+            <p className="px-2 pt-3 text-[11px] leading-relaxed text-[#5C5A55]">
               Positions are constructed from real endgame theory, validated with python-chess and
               verified by Stockfish before you see them. Recently played positions are remembered
               so you always get a fresh challenge.
@@ -678,9 +752,8 @@ export default function EndgameTrainerClient() {
           </nav>
         ) : (
           /* ------------------------- TRAIN: exercise panel ------------------------- */
-          <div className="flex flex-col gap-4 px-5 py-4">
-            <button type="button" onClick={backToBrowse}
-              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-slate-700">
+          <div className="flex flex-col gap-3 px-4 py-3">
+            <button type="button" onClick={backToBrowse} className={`w-fit px-3 ${panelBtn} py-1.5`}>
               <Icon d={I_BACK} size={13} /> All endgames
             </button>
 
@@ -694,102 +767,75 @@ export default function EndgameTrainerClient() {
                     <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${DIFFICULTY_STYLE[drill.difficulty] ?? ""}`}>
                       {drill.difficulty}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-500/40 bg-violet-500/10 px-2 py-0.5 text-[10px] font-bold uppercase text-violet-300">
-                      <Icon d={I_DICE} size={10} /> Random
-                    </span>
                   </div>
-                  <h2 className="mt-2 font-display text-lg font-extrabold leading-tight text-white">{drill.title}</h2>
+                  <h2 className="mt-2 font-display text-lg font-extrabold leading-tight text-[#F2F0EB]">{drill.title}</h2>
                   <p className={`mt-0.5 text-xs ${accent.text}`}>{drill.tagline}</p>
                 </div>
 
+                {/* Live feedback (desktop) */}
+                <div aria-live="polite" className="hidden lg:block">{feedbackLine}</div>
+
                 {/* Objective + move counter */}
-                <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3">
-                  <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="rounded-[8px] bg-[#1F1E1B] p-3">
+                  <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#7C786F]">
                     <Icon d={I_TARGET} size={12} /> Objective
                   </p>
-                  <p className="mt-1 text-[13px] font-semibold leading-snug text-slate-100">{drill.objective_label}</p>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Move counter</span>
-                    <span className="font-mono font-bold text-slate-200">{a?.player_moves ?? 0} / {drill.max_moves}</span>
+                  <p className="mt-1 text-[13px] font-semibold leading-snug text-[#F2F0EB]">{drill.objective_label}</p>
+                  <div className="mt-2 flex items-center justify-between text-[11px] text-[#A39F97]">
+                    <span>Moves used</span>
+                    <span className="font-mono font-bold text-[#E9E7E2]">{a?.player_moves ?? 0} / {drill.max_moves}</span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800">
-                    <div className={`h-full rounded-full ${accent.bar} transition-all duration-500`}
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#1A1917]">
+                    <div className="h-full rounded-full bg-[#81B64C] transition-all duration-500"
                       style={{ width: `${Math.min(100, ((a?.player_moves ?? 0) / drill.max_moves) * 100)}%` }} />
                   </div>
                 </div>
 
-                {/* Controls */}
+                {/* Training controls */}
                 <div className="flex flex-col gap-2">
-                  <button type="button" onClick={newChallenge} disabled={busy}
-                    className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-slate-950 transition active:scale-95 disabled:opacity-60 ${accent.bar} hover:brightness-110`}>
-                    {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950 border-t-transparent" /> : <Icon d={I_DICE} size={15} />}
-                    {busy ? "Generating…" : "New Challenge"}
-                    <span className="ml-1 rounded border border-slate-950/30 px-1 text-[10px]">N</span>
-                  </button>
                   <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={doHint} disabled={!inProgress || hintBusy || (a ? a.hint_level >= drill.hint_max : false)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-500/10 py-2 text-xs font-bold text-violet-300 transition hover:bg-violet-500/20 disabled:opacity-50">
+                    <button type="button" onClick={doHint} disabled={!inProgress || hintBusy || (a ? a.hint_level >= drill.hint_max : false)} className={panelBtn}>
                       <Icon d={I_HINT} size={13} />
-                      {hintBusy ? "Thinking…" : a && a.hint_level >= drill.hint_max ? "Hints maxed" : `Show Hint (${a?.hint_level ?? 0}/${drill.hint_max})`}
+                      {hintBusy ? "Thinking…" : a && a.hint_level >= drill.hint_max ? "Hints maxed" : `Hint (${a?.hint_level ?? 0}/${drill.hint_max})`}
                     </button>
-                    <button type="button" onClick={doReveal} disabled={!a}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50">
+                    <button type="button" onClick={doReveal} disabled={!a} className={panelBtn}>
                       <Icon d={I_EYE} size={13} /> Show Solution
                     </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={doReset} disabled={!a || moving}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50">
+                    <button type="button" onClick={doReset} disabled={!a || moving} className={panelBtn}>
                       <Icon d={I_RESET} size={13} /> Reset Position
                     </button>
-                    <button type="button" onClick={newChallenge} disabled={busy}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50">
-                      Next Position <Icon d={I_ARROW} size={13} />
+                    <button type="button" onClick={() => setOrientation((o) => o === "white" ? "black" : "white")} className={panelBtn}>
+                      <Icon d={I_FLIP} size={13} /> Flip Board
                     </button>
                   </div>
-                  <label className="mt-1 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-400">
-                    Difficulty of next challenge
-                    <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}
-                      className="rounded-lg border border-slate-700 bg-slate-950/80 px-2 py-1.5 text-xs font-semibold text-slate-200 focus:border-slate-500 focus:outline-none">
-                      {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                  </label>
-                </div>
-
-                {/* Instructions */}
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Instructions</p>
-                  <ol className="mt-1.5 space-y-1.5">
-                    {drill.instructions.map((ins, i) => (
-                      <li key={i} className="flex gap-2 text-xs leading-relaxed text-slate-300">
-                        <span className={`flex-none font-bold ${accent.text}`}>{i + 1}.</span>
-                        <span>{ins}</span>
-                      </li>
-                    ))}
-                  </ol>
+                  <button type="button" onClick={newChallenge} disabled={busy}
+                    className="inline-flex items-center justify-center gap-2 rounded-[6px] bg-[#81B64C] py-3 text-sm font-bold text-[#141311] shadow-[0_3px_0_#5D8A32] transition hover:bg-[#8FC45A] active:translate-y-px disabled:opacity-60">
+                    {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#141311] border-t-transparent" /> : <Icon d={I_DICE} size={15} />}
+                    {busy ? "Generating…" : "Next Challenge"}
+                    <span className="ml-1 rounded border border-[#141311]/30 px-1 text-[10px]">N</span>
+                  </button>
                 </div>
 
                 {/* Hints + solution */}
                 {(hints.length > 0 || reveal) && (
                   <div className="space-y-2">
                     {hints.map((h, i) => (
-                      <div key={i} className="rounded-lg border border-violet-500/20 bg-violet-500/5 p-2.5">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-violet-300">
+                      <div key={i} className="rounded-[6px] border-l-2 border-[#4C9FFF] bg-[#4C9FFF]/8 p-2.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#7DB8FF]">
                           Hint {h.level}{h.best_san ? ` · ${h.best_san}` : ""}
                         </p>
-                        <p className="mt-1 text-xs leading-relaxed text-slate-300">{h.text}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#C9C5BC]">{h.text}</p>
                       </div>
                     ))}
                     {reveal && (
-                      <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2.5">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Solution</p>
-                        <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                      <div className="rounded-[6px] border-l-2 border-[#81B64C] bg-[#81B64C]/8 p-2.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#81B64C]">Solution</p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#C9C5BC]">
                           {reveal.error
                             ? reveal.error
                             : `A verified ${reveal.source === "model" ? "technique" : "engine"} line from your current position is open on the board. Use Previous / Next / Autoplay to replay it — your game is unchanged.`}
                         </p>
-                        <button type="button" onClick={() => setReveal(null)}
-                          className="mt-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-200 transition hover:bg-slate-700">
+                        <button type="button" onClick={() => setReveal(null)} className={`mt-2 px-3 ${panelBtn} py-1.5`}>
                           Close Solution
                         </button>
                       </div>
@@ -797,40 +843,76 @@ export default function EndgameTrainerClient() {
                   </div>
                 )}
 
-                {/* Move history */}
-                <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Moves</p>
-                    <span className="text-[10px] text-slate-500">{a ? Math.ceil(a.moves.length / 2) : 0}</span>
+                {/* Topic progress */}
+                {liveSub && (
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-[6px] bg-[#1F1E1B] p-2">
+                      <p className="text-[9px] uppercase text-[#7C786F]">Solved</p>
+                      <p className="text-sm font-extrabold text-[#81B64C]">{liveSub.progress.completed}</p>
+                    </div>
+                    <div className="rounded-[6px] bg-[#1F1E1B] p-2">
+                      <p className="text-[9px] uppercase text-[#7C786F]">Attempts</p>
+                      <p className="text-sm font-extrabold text-[#F2F0EB]">{liveSub.progress.attempts}</p>
+                    </div>
+                    <div className="rounded-[6px] bg-[#1F1E1B] p-2">
+                      <p className="text-[9px] uppercase text-[#7C786F]">Stars</p>
+                      <p className="text-sm font-extrabold text-[#F7C631]">★ {liveSub.progress.stars}</p>
+                    </div>
                   </div>
-                  <div ref={movesRef} className="eg-scroll mt-1.5 max-h-[120px] overflow-y-auto pr-1 font-mono text-xs">
+                )}
+
+                {/* Instructions */}
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#7C786F]">Instructions</p>
+                  <ol className="mt-1.5 space-y-1.5">
+                    {drill.instructions.map((ins, i) => (
+                      <li key={i} className="flex gap-2 text-xs leading-relaxed text-[#C9C5BC]">
+                        <span className={`flex-none font-bold ${accent.text}`}>{i + 1}.</span>
+                        <span>{ins}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+
+                {/* Move history */}
+                <div className="overflow-hidden rounded-[8px] bg-[#1F1E1B]">
+                  <div className="flex items-center justify-between px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#7C786F]">Moves</p>
+                    <span className="text-[10px] text-[#7C786F]">{a ? Math.ceil(a.moves.length / 2) : 0}</span>
+                  </div>
+                  <div ref={movesRef} className="eg-scroll max-h-[132px] overflow-y-auto pb-1 text-[13px]">
                     {!a || a.moves.length === 0 ? (
-                      <p className="py-2 text-center text-slate-600">No moves yet.</p>
+                      <p className="py-2 text-center text-xs text-[#5C5A55]">No moves yet.</p>
                     ) : (
-                      <div className="grid grid-cols-12 gap-1">
+                      <ol>
                         {Array.from({ length: Math.ceil(a.moves.length / 2) }).map((_, idx) => {
                           const w = a.moves[idx * 2];
                           const b = a.moves[idx * 2 + 1];
                           const lastPly = a.moves.length;
+                          const cell = (m: typeof w | undefined) => (
+                            <span className={`flex-1 truncate rounded-[4px] px-2 py-[2px] font-semibold ${
+                              m && m.ply === lastPly ? "bg-[#4B4847] text-white" : "text-[#E9E7E2]"
+                            }`}>{m?.san ?? ""}</span>
+                          );
                           return (
-                            <div key={idx} className="contents">
-                              <div className="col-span-2 py-0.5 font-semibold text-slate-500">{idx + 1}.</div>
-                              <div className={`col-span-5 rounded px-1.5 py-0.5 ${w && w.ply === lastPly ? "bg-amber-400/20 font-bold text-amber-300" : "text-slate-200"}`}>{w?.san ?? ""}</div>
-                              <div className={`col-span-5 rounded px-1.5 py-0.5 ${b && b.ply === lastPly ? "bg-amber-400/20 font-bold text-amber-300" : "text-slate-400"}`}>{b?.san ?? ""}</div>
-                            </div>
+                            <li key={idx} className={`flex items-center gap-1 px-2 py-[2px] ${idx % 2 ? "bg-[#262421]" : ""}`}>
+                              <span className="w-7 flex-none font-mono text-xs text-[#7C786F]">{idx + 1}.</span>
+                              {cell(w)}
+                              {cell(b)}
+                            </li>
                           );
                         })}
-                      </div>
+                      </ol>
                     )}
                   </div>
                 </div>
 
                 {/* Theory */}
-                <details className="rounded-xl border border-slate-800/70 bg-slate-900/30 p-3">
-                  <summary className="cursor-pointer text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <details className="rounded-[8px] bg-[#1F1E1B] p-3">
+                  <summary className="cursor-pointer text-[10px] font-bold uppercase tracking-wider text-[#7C786F]">
                     Theory · {activeCat?.title}
                   </summary>
-                  <p className="mt-2 text-[11px] italic leading-relaxed text-slate-400">{drill.theory}</p>
+                  <p className="mt-2 text-[11px] italic leading-relaxed text-[#A39F97]">{drill.theory}</p>
                 </details>
               </>
             )}
