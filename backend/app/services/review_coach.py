@@ -346,7 +346,9 @@ def _phase(ply: int) -> str:
     return "Opening" if ply <= 20 else "Middlegame" if ply <= 60 else "Endgame"
 
 
-def compute_highlights(moves: list[MoveAnalysis]) -> dict:
+def compute_highlights(
+    moves: list[MoveAnalysis], ratings: tuple[int | None, int | None] = (None, None)
+) -> dict:
     """Server-side key moments — the LLM may describe them, never invent them."""
     white = [m for m in moves if m.ply % 2 == 1]
     black = [m for m in moves if m.ply % 2 == 0]
@@ -375,6 +377,10 @@ def compute_highlights(moves: list[MoveAnalysis]) -> dict:
         b = [s for s in b_scores if _phase(s.ply) == name]
         phases[name] = {"white_accuracy": accuracy.aggregate(w), "black_accuracy": accuracy.aggregate(b),
                         "white_moves": len(w), "black_moves": len(b)}
+    # Chess.com-style estimate (see services/accuracy): same evals, other model.
+    cc = accuracy.score_stored_moves(moves, accuracy.CHESSCOM, ratings)
+    cc_w = [s for s in cc if s.white]
+    cc_b = [s for s in cc if not s.white]
     return {
         "white_worst": worst(white),
         "black_worst": worst(black),
@@ -383,7 +389,8 @@ def compute_highlights(moves: list[MoveAnalysis]) -> dict:
         "accuracy": {"white": accuracy.aggregate(w_scores), "black": accuracy.aggregate(b_scores)},
         "acpl": {"white": accuracy.acpl(w_scores), "black": accuracy.acpl(b_scores)},
         "phases": phases,
-        "accuracy_model": accuracy.MODEL_VERSION,
+        "accuracy_chesscom_style": {"white": accuracy.aggregate(cc_w), "black": accuracy.aggregate(cc_b)},
+        "accuracy_model": accuracy.ALL_MODELS_VERSION,
     }
 
 
@@ -397,7 +404,11 @@ def _rules_summary(game: Game, moves: list[MoveAnalysis], hi: dict) -> dict:
         )
 
     acc = hi["accuracy"]
+    cc = hi.get("accuracy_chesscom_style") or {}
     phases = hi["phases"]
+
+    def pct(v) -> str:
+        return "—" if v is None else f"{v}"
 
     def phase_line(name: str) -> str:
         p = phases[name]
@@ -409,8 +420,9 @@ def _rules_summary(game: Game, moves: list[MoveAnalysis], hi: dict) -> dict:
 
     return {
         "overall": (
-            f"{game.white_username or 'White'} finished with {acc['white'] if acc['white'] is not None else '—'}% accuracy, "
-            f"{game.black_username or 'Black'} with {acc['black'] if acc['black'] is not None else '—'}%. "
+            f"{game.white_username or 'White'} finished with {pct(acc['white'])}% accuracy, "
+            f"{game.black_username or 'Black'} with {pct(acc['black'])}% "
+            f"(Chess.com-style estimate: {pct(cc.get('white'))}% / {pct(cc.get('black'))}%). "
             f"Result: {game.user_result or 'unknown'} for the connected player."
         ),
         "biggest_mistake_white": desc(hi["white_worst"], "White"),
@@ -436,7 +448,9 @@ def _summary_user_message(game: Game, moves: list[MoveAnalysis], hi: dict) -> st
     lines = [
         f"GAME: {game.white_username or 'White'} ({game.white_rating or '?'}) vs {game.black_username or 'Black'} ({game.black_rating or '?'})",
         f"RESULT (connected player): {game.user_result or 'unknown'}; opening: {game.opening_name or 'unknown'}; total plies: {len(moves)}",
-        f"ACCURACY: White {hi['accuracy']['white']}%, Black {hi['accuracy']['black']}%",
+        f"ACCURACY (Lichess method): White {hi['accuracy']['white']}%, Black {hi['accuracy']['black']}%",
+        f"ACCURACY (Chess.com-style estimate): White {hi['accuracy_chesscom_style']['white']}%, "
+        f"Black {hi['accuracy_chesscom_style']['black']}%",
         f"ACPL: White {hi['acpl']['white']}, Black {hi['acpl']['black']}",
         f"WHITE WORST MOVE: {hi['white_worst']}",
         f"BLACK WORST MOVE: {hi['black_worst']}",
@@ -464,13 +478,13 @@ def get_summary(
     db: Session, game: Game, analysis: GameAnalysis, moves: list[MoveAnalysis], refresh: bool = False
 ) -> dict:
     """AI game summary grounded in the stored analysis; cached per version."""
-    hi = compute_highlights(moves)
+    hi = compute_highlights(moves, (game.white_rating, game.black_rating))
     cached = db.query(GameSummary).filter(GameSummary.game_id == game.id).first()
     # Summaries cached under an older accuracy model quoted wrong numbers
     # (e.g. 5% from the mate-sentinel bug): regenerate those.
     if (
         cached is not None and not refresh and cached.analysis_version == analysis.version
-        and (cached.highlights or {}).get("accuracy_model") == accuracy.MODEL_VERSION
+        and (cached.highlights or {}).get("accuracy_model") == accuracy.ALL_MODELS_VERSION
     ):
         return {
             "source": cached.source, "sections": cached.sections, "highlights": cached.highlights,
