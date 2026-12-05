@@ -225,6 +225,7 @@ export default function DetailedSummary({
       white={{ name: game.white_username ?? "White", rating: game.white_rating }}
       black={{ name: game.black_username ?? "Black", rating: game.black_rating }}
       sidebarStatus={hasStatus ? status : undefined}
+      storageKey={`chess-trainer:analysis:${gameId}`}
       criticalEmptyText={
         building
           ? "Critical positions will appear here when the build reaches that stage."

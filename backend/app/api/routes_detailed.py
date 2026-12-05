@@ -237,8 +237,14 @@ def evaluate_position_route(
         chess.Board(body.fen)  # reject malformed FENs before touching the engine
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid FEN: {e}") from e
+    channel = f"{user.id}:{body.channel}" if body.channel else None
     try:
-        res = candidates.evaluate_position(db, body.fen, body.depth, body.multipv, STOCKFISH_PATH)
+        res = candidates.evaluate_position(db, body.fen, body.depth, body.multipv, STOCKFISH_PATH,
+                                           channel=channel)
+    except candidates.SearchSuperseded as e:
+        # The board moved on; the client discards this response anyway.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="Superseded by a newer position.") from e
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
     except (StockfishError, EngineBusyError, OSError, chess.engine.EngineError) as e:

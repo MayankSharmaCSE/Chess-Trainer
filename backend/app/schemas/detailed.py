@@ -9,6 +9,9 @@ class PositionEvalIn(BaseModel):
     fen: str = Field(min_length=20, max_length=120)
     depth: int = Field(default=12, ge=1, le=24)
     multipv: int = Field(default=3, ge=1, le=5)
+    # Live-analysis channel (one per open analysis board): a newer request on
+    # the same channel cancels the older one's search. Optional.
+    channel: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class CandidateOut(BaseModel):

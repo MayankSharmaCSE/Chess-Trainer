@@ -9,13 +9,14 @@ export class ApiError extends Error {
 /** Same-origin call to the backend via app/api/bff proxy (session cookie attached). */
 export async function api<T>(
   path: string,
-  opts?: { method?: string; body?: unknown }
+  opts?: { method?: string; body?: unknown; signal?: AbortSignal }
 ): Promise<T> {
   const res = await fetch(`/api/bff/${path}`, {
     method: opts?.method ?? "GET",
     headers: { "Content-Type": "application/json" },
     body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
     cache: "no-store",
+    signal: opts?.signal,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -457,8 +458,22 @@ export const startDetailed = (gameId: string, force = false) =>
 export const getDetailed = (gameId: string) =>
   api<DetailedOut>(`games/${gameId}/detailed`);
 
-export const evaluateFen = (fen: string, depth = 12, multipv = 3) =>
-  api<PositionEval>("engine/evaluate", { method: "POST", body: { fen, depth, multipv } });
+/**
+ * Stockfish MultiPV for any position. `channel` (one per open analysis board)
+ * lets the server cancel this board's previous, now-outdated search: a
+ * superseded request answers 409 (ApiError.status), which callers ignore.
+ */
+export const evaluateFen = (
+  fen: string,
+  depth = 12,
+  multipv = 3,
+  opts?: { channel?: string; signal?: AbortSignal },
+) =>
+  api<PositionEval>("engine/evaluate", {
+    method: "POST",
+    body: { fen, depth, multipv, ...(opts?.channel ? { channel: opts.channel } : {}) },
+    signal: opts?.signal,
+  });
 
 /** Grounded per-position AI explanation (cached server-side per FEN+config). */
 export interface PositionExplanation {
