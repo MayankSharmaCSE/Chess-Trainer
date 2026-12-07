@@ -20,7 +20,21 @@ interface InteractiveBoardProps {
   /** Analysis mode: allow moving whichever side is to move (both colours),
    *  ignoring playerColor. Used by the Detailed Analysis workspace. */
   freeMovement?: boolean;
+  /** Teaching overlays (Opening Training): arrows and coloured squares. */
+  arrows?: BoardArrow[];
+  squareMarks?: SquareMark[];
 }
+
+export type MarkColor = "g" | "r" | "b" | "y";
+export interface BoardArrow { from: string; to: string; color?: MarkColor }
+export interface SquareMark { square: string; color?: MarkColor }
+
+const MARK_RGB: Record<MarkColor, string> = {
+  g: "21,120,27",
+  r: "210,58,58",
+  b: "47,127,214",
+  y: "230,176,32",
+};
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const RANKS = ["8", "7", "6", "5", "4", "3", "2", "1"];
@@ -79,6 +93,8 @@ export default function InteractiveBoard({
   playerColor,
   highlightSquares,
   freeMovement = false,
+  arrows,
+  squareMarks,
 }: InteractiveBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [draggedSquare, setDraggedSquare] = useState<string | null>(null);
@@ -246,6 +262,12 @@ export default function InteractiveBoard({
                   />
                 )}
 
+                {/* Teaching mark (coloured square) */}
+                {squareMarks?.filter((m) => m.square === sq).slice(0, 1).map((m) => (
+                  <span key="mark" className="pointer-events-none absolute inset-0 z-[4]"
+                    style={{ backgroundColor: `rgba(${MARK_RGB[m.color ?? "g"]},0.42)`, boxShadow: `inset 0 0 0 0.5cqw rgba(${MARK_RGB[m.color ?? "g"]},0.85)` }} />
+                ))}
+
                 {/* Hint highlight (best-move suggestion) */}
                 {highlightSquares?.includes(sq) && (
                   <span className="pointer-events-none absolute inset-0 z-[5] bg-[#4C9FFF]/35 ring-[0.45cqw] ring-inset ring-[#4C9FFF]" />
@@ -310,6 +332,51 @@ export default function InteractiveBoard({
           })
         )}
       </div>
+      {arrows && arrows.length > 0 && <ArrowLayer arrows={arrows} orientation={orientation} />}
     </div>
+  );
+}
+
+/** Arrows drawn over the board in an 8x8 viewBox (one unit per square).
+ *  Knight moves are drawn as an L, like on a real analysis board. */
+function ArrowLayer({ arrows, orientation }: { arrows: BoardArrow[]; orientation: "white" | "black" }) {
+  const centre = (sq: string): [number, number] => {
+    const f = FILES.indexOf(sq[0]);
+    const r = parseInt(sq[1], 10) - 1;
+    return orientation === "white" ? [f + 0.5, 7 - r + 0.5] : [7 - f + 0.5, r + 0.5];
+  };
+  return (
+    <svg viewBox="0 0 8 8" className="pointer-events-none absolute inset-0 z-30 h-full w-full" aria-hidden="true">
+      {arrows.map((a, i) => {
+        if (!/^[a-h][1-8]$/.test(a.from) || !/^[a-h][1-8]$/.test(a.to) || a.from === a.to) return null;
+        const [x1, y1] = centre(a.from);
+        const [x2, y2] = centre(a.to);
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const knight = (Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1);
+        // Corner of the L: go the long way first.
+        const [cx, cy] = knight ? (Math.abs(dx) > Math.abs(dy) ? [x2, y1] : [x1, y2]) : [x1, y1];
+        const lx = knight ? x2 - cx : dx;
+        const ly = knight ? y2 - cy : dy;
+        const len = Math.hypot(lx, ly);
+        const ux = lx / len;
+        const uy = ly / len;
+        const head = 0.42;
+        const bx = x2 - ux * head; // base of the arrow head
+        const by = y2 - uy * head;
+        const px = -uy * 0.24;
+        const py = ux * 0.24;
+        const sx = knight ? x1 : x1 + ux * 0.28;
+        const sy = knight ? y1 : y1 + uy * 0.28;
+        const color = `rgba(${MARK_RGB[a.color ?? "g"]},0.82)`;
+        const d = knight ? `M${sx} ${sy} L${cx} ${cy} L${bx} ${by}` : `M${sx} ${sy} L${bx} ${by}`;
+        return (
+          <g key={`${a.from}${a.to}${i}`}>
+            <path d={d} stroke={color} strokeWidth={0.17} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <polygon points={`${x2},${y2} ${bx + px},${by + py} ${bx - px},${by - py}`} fill={color} />
+          </g>
+        );
+      })}
+    </svg>
   );
 }

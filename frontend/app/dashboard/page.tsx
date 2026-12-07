@@ -12,6 +12,7 @@ export const metadata = {
 const QUICK_LINKS = [
   { href: "/bots", label: "AI Bot Arena", icon: "⚔", className: "border-transparent bg-emerald-600 text-white hover:bg-emerald-500 focus-visible:outline-emerald-600" },
   { href: "/endgame", label: "Endgame Drills", icon: "♞", className: "border-transparent bg-violet-600 text-white hover:bg-violet-500 focus-visible:outline-violet-600" },
+  { href: "/openings", label: "Opening Training", icon: "♜", className: "border-transparent bg-amber-500 text-slate-950 hover:bg-amber-400 focus-visible:outline-amber-500" },
   { href: "/weaknesses", label: "Open weakness map", className: "border-transparent bg-sky-500 text-slate-950 hover:bg-sky-400 focus-visible:outline-sky-400" },
   { href: "/connect", label: "Connect account", className: "border-slate-700/70 bg-[#111A2E]/80 text-slate-100 backdrop-blur-sm hover:border-slate-500 focus-visible:outline-slate-300" },
   { href: "/games", label: "Game library", className: "border-slate-700/70 bg-[#111A2E]/80 text-slate-100 backdrop-blur-sm hover:border-slate-500 focus-visible:outline-slate-300" },

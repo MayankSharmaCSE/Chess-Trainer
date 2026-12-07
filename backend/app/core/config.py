@@ -25,6 +25,11 @@ STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", "stockfish").strip()
 ANALYSIS_DEFAULT_DEPTH = int(os.getenv("ANALYSIS_DEFAULT_DEPTH", "15"))
 ANALYSIS_MAX_DEPTH = 22
 
+# Opening Explorer: optional Lichess API token for the Lichess / masters
+# statistics panel (explorer.lichess.ovh requires one). Empty = that source is
+# reported as unavailable; statistics from the user's own games still work.
+LICHESS_API_TOKEN = os.getenv("LICHESS_API_TOKEN", "").strip()
+
 # US-009 Option B: LLM grounded coaching (Stockfish facts -> LLM prose).
 # Leave LLM_API_KEY empty to run without AI coaching; the app falls back to
 # rules-v1 text and the coaching endpoint returns 503. Any OpenAI-compatible

@@ -1,0 +1,43 @@
+/* Opening Explorer layout: board left, compact panel right (same sizing
+   approach as the Endgame Trainer). */
+
+.op-board-col {
+  width: 100%;
+}
+.op-panel-w {
+  width: 100%;
+  max-height: none;
+}
+@media (min-width: 1024px) {
+  /* Largest board that fits the viewport height (header strip + control bar
+     + gaps + padding) and the width left over by the panel. */
+  .op-board-col {
+    width: min(
+      calc(100dvh - 2rem - 44px - 40px - 16px),
+      calc(100vw - clamp(360px, 30vw, 460px) - 1.25rem - 2rem)
+    );
+  }
+  .op-panel-w {
+    width: clamp(360px, 30vw, 460px);
+  }
+}
+
+.op-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4840 transparent;
+}
+.op-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.op-scroll::-webkit-scrollbar-thumb {
+  background: #4a4840;
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op-board-col *,
+  .op-panel-w * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
