@@ -9,6 +9,7 @@ const LINKS = [
   { href: "#progress", label: "Progress" },
   { href: "/bots", label: "Bot Arena" },
   { href: "/endgame", label: "Endgame Drills" },
+  { href: "/openings", label: "Openings" },
   { href: "#faq", label: "FAQ" },
 ];
 

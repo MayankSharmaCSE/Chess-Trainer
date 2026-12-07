@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { platformLabel, resultLabel, type AnalysisOut, type GameDetail } from "@/lib/bff";
+import OpeningTheoryStrip from "./OpeningTheoryStrip";
 
 interface GameReviewHeaderProps {
   game: GameDetail;
@@ -66,6 +67,7 @@ export default function GameReviewHeader({
             {game.opening_name ? ` · ${game.opening_name}` : ""}
             {game.user_color ? ` · You played ${game.user_color}` : ""}
           </p>
+          {game.pgn && <OpeningTheoryStrip pgn={game.pgn} userColor={game.user_color} />}
         </div>
 
         <div className="min-w-[240px] flex-1 sm:max-w-md" aria-live="polite">

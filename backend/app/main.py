@@ -10,6 +10,8 @@ from app.api.routes_detailed import reset_interrupted_detailed
 from app.api.routes_detailed import router as detailed_router
 from app.api.routes_endgame import router as endgame_router
 from app.api.routes_health import router as health_router
+from app.api.routes_openings import router as openings_router
+from app.api.routes_opening_training import router as opening_training_router
 from app.api.routes_progress import router as progress_router
 from app.api.routes_sync import router as sync_router
 from app.api.routes_training import router as training_router
@@ -40,6 +42,8 @@ app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(bots_router)
 app.include_router(endgame_router)
+app.include_router(openings_router)
+app.include_router(opening_training_router)
 app.include_router(sync_router)
 app.include_router(analysis_router)
 app.include_router(detailed_router)

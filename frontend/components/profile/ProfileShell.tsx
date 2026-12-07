@@ -25,6 +25,7 @@ const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: I
       { href: "/training", label: "Train mistakes", icon: "activity" },
       { href: "/bots", label: "Bot Arena", icon: "swords" },
       { href: "/endgame", label: "Endgame Drills", icon: "crown" },
+      { href: "/openings", label: "Opening Training", icon: "book" },
     ],
   },
   {

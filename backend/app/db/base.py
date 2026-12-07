@@ -85,7 +85,7 @@ def add_missing_columns(bind: Engine | None = None) -> list[str]:
 
 def init_db() -> None:
     # Import models so tables are registered before create_all.
-    from app.models import account, analysis, bot, endgame, game, training, user  # noqa: F401
+    from app.models import account, analysis, bot, endgame, game, opening, training, user  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
     add_missing_columns(engine)
@@ -101,6 +101,13 @@ def init_db() -> None:
                 for k, v in b_data.items():
                     setattr(existing, k, v)
         db.commit()
+
+    # Opening Explorer reference data: imported from app/data/openings, skipped
+    # when the files are unchanged since the last import (hash check).
+    from app.services.openings.importer import import_dataset
+
+    with SessionLocal() as db:
+        import_dataset(db)
 
     # One-time-style data repair (idempotent): re-attach games whose account
     # link is NULL or points at a deleted account row, when a live connected
