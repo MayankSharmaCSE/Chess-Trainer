@@ -33,6 +33,14 @@ ADDITIVE_COLUMNS: dict[str, list[str]] = {
         "progress_stage",
         "progress_ply",
         "total_plies",
+        "method",
+        "engine_settings",
+    ],
+    "move_analyses": [
+        "ep_loss",
+        "depth",
+        "phase",
+        "brilliant",
     ],
     "move_explanations": [
         "context_hash",

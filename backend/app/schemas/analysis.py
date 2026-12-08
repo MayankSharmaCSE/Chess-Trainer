@@ -15,6 +15,10 @@ class MoveAnalysisOut(BaseModel):
     eval_after_cp: int | None
     mate_after: int | None
     cp_loss: int
+    ep_loss: float | None = None
+    depth: int | None = None
+    phase: str | None = None
+    brilliant: dict | None = None
     classification: str | None
     is_user_move: bool
 
@@ -35,6 +39,8 @@ class AnalysisStatusOut(BaseModel):
     progress_stage: str = "queued"
     progress_ply: int = 0
     total_plies: int = 0
+    method: str | None = None
+    engine_settings: dict | None = None
 
 
 class AnalysisOut(AnalysisStatusOut):

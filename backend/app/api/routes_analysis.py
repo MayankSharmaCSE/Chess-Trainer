@@ -21,7 +21,7 @@ from app.schemas.analysis import (
     MoveAnalysisOut,
     MoveExplanationOut,
 )
-from app.services import engine, review_coach, stockfish
+from app.services import classification, engine, review_coach, stockfish
 
 router = APIRouter(prefix="/api", tags=["analysis"])
 
@@ -74,6 +74,8 @@ def _status_of(a: GameAnalysis) -> AnalysisStatusOut:
         progress_stage=a.progress_stage or "queued",
         progress_ply=a.progress_ply or 0,
         total_plies=a.total_plies or 0,
+        method=a.method,
+        engine_settings=a.engine_settings,
     )
 
 
@@ -129,6 +131,8 @@ def _save_analysis(analysis_id: int, result: dict | None = None, error: str | No
         analysis.status = "done"
         analysis.error = None
         analysis.engine_version = result.get("engine_version")
+        analysis.method = result.get("method")
+        analysis.engine_settings = result.get("settings")
         analysis.blunder_count = counts.get("BLUNDER", 0)
         analysis.mistake_count = counts.get("MISTAKE", 0)
         analysis.inaccuracy_count = counts.get("INACCURACY", 0)
@@ -138,7 +142,10 @@ def _save_analysis(analysis_id: int, result: dict | None = None, error: str | No
         db.commit()
 
 
-def _process(analysis_id: int, pgn: str, depth: int, user_color: str | None) -> None:
+def _process(
+    analysis_id: int, pgn: str, depth: int, user_color: str | None,
+    ratings: tuple[int | None, int | None] = (None, None),
+) -> None:
     def on_progress(done: int, total: int) -> None:
         # `total` counts positions (plies + 1); the UI wants "move X of Y".
         plies = max(0, total - 1)
@@ -147,7 +154,9 @@ def _process(analysis_id: int, pgn: str, depth: int, user_color: str | None) -> 
     _set_progress(analysis_id, "loading_pgn", ply=0)
     try:
         _set_progress(analysis_id, "initializing")
-        result = engine.analyze_game(pgn, depth, user_color, STOCKFISH_PATH, progress=on_progress)
+        result = engine.analyze_game(
+            pgn, depth, user_color, STOCKFISH_PATH, progress=on_progress, ratings=ratings,
+        )
     except stockfish.StockfishError as e:
         # Binary missing (StockfishNotFoundError) or engine failed to start
         # (StockfishStartError): the resolver's message already tells the user
@@ -179,13 +188,16 @@ def _worker_loop() -> None:
             _jobs.task_done()
 
 
-def _enqueue(analysis_id: int, pgn: str, depth: int, user_color: str | None) -> None:
+def _enqueue(
+    analysis_id: int, pgn: str, depth: int, user_color: str | None,
+    ratings: tuple[int | None, int | None] = (None, None),
+) -> None:
     global _worker
     with _worker_lock:
         if _worker is None or not _worker.is_alive():
             _worker = threading.Thread(target=_worker_loop, name="analysis-worker", daemon=True)
             _worker.start()
-    _jobs.put((analysis_id, pgn, depth, user_color))
+    _jobs.put((analysis_id, pgn, depth, user_color, ratings))
 
 
 @router.post("/games/{game_id}/analyze", response_model=AnalysisOut, status_code=202)
@@ -203,9 +215,13 @@ def analyze(
         # queue the same game twice. AnalysisOut (moves defaults to []) matches
         # what the review UI types this response as.
         return AnalysisOut(**_status_of(existing).model_dump())
-    if existing and existing.status == "done" and existing.depth == depth and not force:
+    if (
+        existing and existing.status == "done" and existing.depth == depth and not force
+        and existing.method == classification.METHOD
+    ):
         # First analyze on an already-analyzed game: serve the stored result.
         # Re-analyze sends force=true and ALWAYS gets a fresh Stockfish run.
+        # A result from an older classification method is re-run once.
         return AnalysisOut(**_status_of(existing).model_dump())
     if existing is None:
         existing = GameAnalysis(game_id=game.id, user_id=user.id, depth=depth)
@@ -224,7 +240,7 @@ def analyze(
         existing.total_plies = 0
     db.commit()
     db.refresh(existing)
-    _enqueue(existing.id, game.pgn, depth, game.user_color)
+    _enqueue(existing.id, game.pgn, depth, game.user_color, (game.white_rating, game.black_rating))
     return AnalysisOut(**_status_of(existing).model_dump())
 
 

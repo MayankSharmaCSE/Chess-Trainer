@@ -50,6 +50,7 @@ RESULT = {
     "counts": {"BLUNDER": 1, "MISTAKE": 0, "INACCURACY": 0},
     "engine_version": "Stockfish 19 (mock)",
     "depth": 12,
+    "method": "ep-v4",
 }
 
 COACH_REPLY = {
@@ -98,7 +99,7 @@ def _seed(user_id: int, ext: str, pgn: str = PGN, done: bool = True) -> int:
         db.add(g)
         db.flush()
         if done:
-            a = GameAnalysis(game_id=g.id, user_id=user_id, status="done", depth=12,
+            a = GameAnalysis(game_id=g.id, user_id=user_id, status="done", depth=12, method="ep-v4",
                              blunder_count=1, version=1, progress_stage="done",
                              progress_ply=3, total_plies=3)
             db.add(a)
@@ -138,7 +139,7 @@ def _mock_engine(monkeypatch, result=None, error=None, gate=None, progress=False
         return result
 
     # routes passes progress as a keyword; accept both spellings.
-    def adapter(pgn, depth, user_color, path="x", progress=None):
+    def adapter(pgn, depth, user_color, path="x", progress=None, ratings=None):
         return fake(pgn, depth, user_color, path, progress_cb=progress)
 
     monkeypatch.setattr(engine_svc, "analyze_game", adapter)

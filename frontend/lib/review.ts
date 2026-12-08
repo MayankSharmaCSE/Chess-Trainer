@@ -95,6 +95,7 @@ export interface MoveScore {
   accuracy: number;
   weight: number;
   lossCp: number;
+  phase: "Opening" | "Middlegame" | "Endgame";
 }
 
 function stdev(xs: number[]): number {
@@ -121,7 +122,17 @@ export function scoreMoves(moves: MoveAnalysis[]): MoveScore[] {
     const after = white ? wins[i + 1] : 100 - wins[i + 1];
     const weight = Math.max(0.5, Math.min(12, stdev(windows[Math.min(i, windows.length - 1)])));
     const loss = white ? cps[i] - cps[i + 1] : cps[i + 1] - cps[i];
-    out.push({ ply: i + 1, white, accuracy: moveAccuracy(before, after), weight, lossCp: Math.max(0, loss) });
+    // The engine's own move scores 100: a drop is search noise between two searches.
+    const m = ordered[i];
+    const best = !!m.best_uci && m.best_uci === m.played_uci;
+    out.push({
+      ply: i + 1,
+      white,
+      accuracy: best ? 100 : moveAccuracy(before, after),
+      weight,
+      lossCp: best ? 0 : Math.max(0, loss),
+      phase: movePhase(m),
+    });
   }
   return out;
 }
@@ -139,7 +150,12 @@ function acplOf(scores: MoveScore[]): number | null {
   return scores.length ? Math.round((scores.reduce((s, m) => s + m.lossCp, 0) / scores.length) * 10) / 10 : null;
 }
 
-/** Phase cutoffs match the backend weakness map (weaknesses.phase_for_ply). */
+/** Stored board-based phase; ply cut-offs only for analyses saved before it existed. */
+export function movePhase(m: MoveAnalysis): "Opening" | "Middlegame" | "Endgame" {
+  return m.phase ?? phaseForPly(m.ply);
+}
+
+/** Legacy ply cut-offs (match the backend weakness map, weaknesses.phase_for_ply). */
 export function phaseForPly(ply: number): "Opening" | "Middlegame" | "Endgame" {
   if (ply <= 20) return "Opening";
   if (ply <= 60) return "Middlegame";
@@ -215,8 +231,8 @@ function sideStats(moves: MoveAnalysis[], scores: MoveScore[], opponentRating: n
   const accuracy = aggregateAccuracy(scores);
   const meanLoss = acplOf(scores);
   const phases: PhaseStats[] = (["Opening", "Middlegame", "Endgame"] as const).map((phase) => {
-    const ps = scores.filter((s) => phaseForPly(s.ply) === phase);
-    return { phase, moves: moves.filter((m) => phaseForPly(m.ply) === phase).length, accuracy: aggregateAccuracy(ps) };
+    const ps = scores.filter((s) => s.phase === phase);
+    return { phase, moves: moves.filter((m) => movePhase(m) === phase).length, accuracy: aggregateAccuracy(ps) };
   });
   const estRating =
     accuracy != null && opponentRating != null
