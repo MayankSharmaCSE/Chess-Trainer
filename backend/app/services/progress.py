@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.models.analysis import GameAnalysis, MoveAnalysis
 from app.models.game import Game
 from app.models.training import TrainingAttempt, TrainingDrill
+from app.services.ownership import personal_condition
 from app.schemas.progress import (
     GamePoint,
     PhaseTrend,
@@ -46,7 +47,12 @@ def _sort_key(g: Game):
 def get_progress_report(db: Session, user_id: int) -> ProgressReport:
     analyses = (
         db.query(GameAnalysis)
-        .filter(GameAnalysis.user_id == user_id, GameAnalysis.status == "done")
+        .join(Game, Game.id == GameAnalysis.game_id)
+        .filter(
+            GameAnalysis.user_id == user_id,
+            GameAnalysis.status == "done",
+            personal_condition(user_id),  # never uploads / disconnected accounts
+        )
         .all()
     )
     drills = db.query(TrainingDrill).filter(TrainingDrill.user_id == user_id).all()
@@ -68,7 +74,7 @@ def get_progress_report(db: Session, user_id: int) -> ProgressReport:
         )
 
     by_game = {a.game_id: a for a in analyses}
-    games = db.query(Game).filter(Game.id.in_(list(by_game)), Game.user_id == user_id).all()
+    games = db.query(Game).filter(Game.id.in_(list(by_game)), personal_condition(user_id)).all()
     games.sort(key=_sort_key)
     moves = (
         db.query(MoveAnalysis)

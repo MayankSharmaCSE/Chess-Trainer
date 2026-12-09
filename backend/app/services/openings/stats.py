@@ -23,6 +23,7 @@ import httpx
 
 from app.core.config import LICHESS_API_TOKEN
 from app.db.base import SessionLocal
+from app.services.ownership import personal_condition
 from app.models.game import Game
 
 logger = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ def _build_personal(user_id: int) -> _PersonalIndex:
         rows = (
             db.query(Game.id, Game.platform, Game.pgn, Game.time_control, Game.white_rating,
                      Game.black_rating, Game.user_color, Game.user_result)
-            .filter(Game.user_id == user_id)
+            .filter(personal_condition(user_id))
             .order_by(Game.played_at.desc().nullslast(), Game.id.desc())
             .limit(MAX_GAMES)
             .all()
@@ -143,7 +144,11 @@ def _personal_index(user_id: int) -> _PersonalIndex:
     with SessionLocal() as db:
         from sqlalchemy import func
 
-        stamp = db.query(func.count(Game.id), func.max(Game.id)).filter(Game.user_id == user_id).one()
+        stamp = (
+            db.query(func.count(Game.id), func.max(Game.id))
+            .filter(personal_condition(user_id))
+            .one()
+        )
     key = tuple(stamp)
     with _personal_lock:
         hit = _personal_cache.get(user_id)

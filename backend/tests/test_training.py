@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.db.base import SessionLocal
 from app.models.analysis import GameAnalysis, MoveAnalysis
 from app.models.game import Game
+from tests._ownership import own_games
 
 
 def _signup(client: TestClient, username: str, email: str) -> tuple:
@@ -57,6 +58,7 @@ def _seed(user_id: int, ext: str = "drill1") -> int:
             pv_sans=["a6"], eval_before_cp=-380, mate_before=None,
             eval_after_cp=-375, mate_after=None, cp_loss=0,
             classification=None, is_user_move=False))
+        own_games(db, user_id)
         db.commit()
         return g.id
     finally:

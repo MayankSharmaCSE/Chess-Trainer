@@ -1,5 +1,7 @@
 """Auth endpoints: signup / login / me / logout / forgot + reset password."""
 
+import base64
+import binascii
 import hashlib
 import logging
 import secrets
@@ -20,6 +22,7 @@ from app.core.security import (
 from app.db.base import SessionLocal, get_db
 from app.models.user import PasswordResetToken, User
 from app.schemas.auth import (
+    AvatarIn,
     ForgotPasswordIn,
     LoginIn,
     ResetPasswordIn,
@@ -92,6 +95,47 @@ def login(body: LoginIn, db: Session = Depends(get_db)) -> TokenOut:
 
 @router.get("/me", response_model=UserOut)
 def me(current: User = Depends(get_current_user)) -> UserOut:
+    return UserOut.model_validate(current)
+
+
+AVATAR_MAX_BYTES = 256 * 1024
+_AVATAR_MAGIC = {
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/webp": (b"RIFF",),
+}
+
+
+@router.post("/me/avatar", response_model=UserOut)
+def set_avatar(
+    body: AvatarIn, db: Session = Depends(get_db), current: User = Depends(get_current_user)
+) -> UserOut:
+    """Set the signed-in user's profile picture (a resized PNG/JPEG/WebP data URL)."""
+    header, _, payload = body.image.partition(",")
+    mime = header.removeprefix("data:").removesuffix(";base64")
+    if not header.startswith("data:") or not header.endswith(";base64") or mime not in _AVATAR_MAGIC:
+        raise HTTPException(status_code=422, detail="Upload a PNG, JPEG or WebP image.")
+    try:
+        raw = base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=422, detail="The image data is corrupted.")
+    if len(raw) > AVATAR_MAX_BYTES:
+        raise HTTPException(status_code=422, detail="The image is too large (max 256 KB after resizing).")
+    if not raw.startswith(_AVATAR_MAGIC[mime]) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
+        raise HTTPException(status_code=422, detail="That file is not a valid image.")
+    current.avatar_data = f"data:{mime};base64,{base64.b64encode(raw).decode()}"
+    db.add(current)
+    db.commit()
+    db.refresh(current)
+    return UserOut.model_validate(current)
+
+
+@router.delete("/me/avatar", response_model=UserOut)
+def remove_avatar(db: Session = Depends(get_db), current: User = Depends(get_current_user)) -> UserOut:
+    current.avatar_data = None
+    db.add(current)
+    db.commit()
+    db.refresh(current)
     return UserOut.model_validate(current)
 
 

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models.analysis import GameAnalysis, MoveAnalysis
 from app.models.game import Game
+from app.services.ownership import personal_condition
 from app.models.training import TrainingAttempt, TrainingDrill
 from app.schemas.training import DrillOut
 from app.services.explanations import ground_position
@@ -59,7 +60,7 @@ def sync_drills(db: Session, user_id: int) -> int:
         d.move_analysis_id
         for d in db.query(TrainingDrill).filter(TrainingDrill.user_id == user_id).all()
     }
-    games = db.query(Game).filter(Game.user_id == user_id).all()
+    games = db.query(Game).filter(personal_condition(user_id)).all()  # never uploads
     game_by_id = {g.id: g for g in games}
     created = 0
     for m in moves:

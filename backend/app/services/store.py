@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.account import ConnectedAccount
 from app.models.game import Game
 from app.services.chesscom import DRAW_RESULTS
+from app.services.ownership import plays_in
 
 # Normalized game dict keys produced by services/chesscom.py and services/lichess.py.
 
@@ -33,17 +34,22 @@ def _perspective(item: dict, account_norm: str) -> tuple[str | None, str | None,
 
 def upsert_games(
     db: Session, user_id: int, account: ConnectedAccount, items: list[dict]
-) -> tuple[int, int, int]:
-    """Return (imported, duplicates_skipped, failed) for one account's fetch.
+) -> tuple[int, int, int, int]:
+    """Return (imported, duplicates_skipped, failed, rejected) for one account's fetch.
 
     ``failed`` counts items the platform returned without a usable PGN or
     external id — they are reported, never silently treated as success.
+    ``rejected`` counts games the connected username did not play: they are
+    never stored, so another player's games cannot enter the library.
     """
-    imported, duplicates, failed = 0, 0, 0
-    norm = (account.platform_username or "").lower()
+    imported, duplicates, failed, rejected = 0, 0, 0, 0
+    norm = (account.platform_username_norm or account.platform_username or "").lower()
     for item in items:
         if not item.get("external_id") or not item.get("pgn"):
             failed += 1
+            continue
+        if not plays_in(item, norm):
+            rejected += 1
             continue
         exists = (
             db.query(Game)
@@ -86,7 +92,7 @@ def upsert_games(
         )
         imported += 1
     db.commit()
-    return imported, duplicates, failed
+    return imported, duplicates, failed, rejected
 
 
 def relink_orphan_games(db: Session, user_id: int, account: ConnectedAccount) -> int:

@@ -25,7 +25,7 @@ function StatCard({
   tone: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-800 bg-[#111A2E] p-4">
+    <div className="rounded-2xl border border-slate-800 bg-[#222222] p-4">
       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</p>
       <p className={`mt-1 font-mono text-2xl font-extrabold leading-none ${tone}`}>{value}</p>
       <p className="mt-1.5 text-[10px] leading-snug text-slate-500">{detail}</p>

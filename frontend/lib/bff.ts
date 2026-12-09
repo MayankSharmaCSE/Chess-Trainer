@@ -54,6 +54,21 @@ export interface GameSummary {
   rated: boolean | null;
   opening_name: string | null;
   played_at: string | null;
+  /** Library extras from GET /games (computed server-side; never triggers analysis). */
+  time_class?: "bullet" | "blitz" | "rapid" | "classical" | "daily" | null;
+  move_count?: number | null;
+  analysis_status?: "pending" | "done" | "failed" | null;
+  accuracy?: number | null;
+  blunders?: number | null;
+  mistakes?: number | null;
+  inaccuracies?: number | null;
+}
+
+export interface GamesPage {
+  games: GameSummary[];
+  total: number;
+  /** Distinct opening names in scope, for the opening filter. */
+  openings?: string[];
 }
 
 export interface GameDetail extends GameSummary {
@@ -61,7 +76,55 @@ export interface GameDetail extends GameSummary {
 }
 
 export function platformLabel(p: string) {
-  return p === "lichess" ? "Lichess" : "Chess.com";
+  if (p === "lichess") return "Lichess";
+  if (p === "upload") return "Manual PGN upload";
+  if (p === "bot") return "AI Bot Arena";
+  return "Chess.com";
+}
+
+/** POST /accounts/{id}/sync */
+export interface SyncOut {
+  imported: number;
+  skipped: number;
+  total: number;
+  last_synced_at: string | null;
+  status: "synced" | "up_to_date" | "no_games" | "failed";
+  failed?: number;
+  relinked?: number;
+  /** Fetched games the connected username did not play — never stored. */
+  rejected?: number;
+}
+
+/** POST /uploads/parse — one game found in an uploaded PGN file. */
+export interface ParsedPgnGame {
+  index: number;
+  white: string | null;
+  black: string | null;
+  white_elo: number | null;
+  black_elo: number | null;
+  result: string | null;
+  event: string | null;
+  date: string | null;
+  eco: string | null;
+  opening: string | null;
+  time_control: string | null;
+  move_count: number;
+  valid: boolean;
+  error: string | null;
+}
+
+/** A manually uploaded game kept temporarily for analysis (never in My Games). */
+export interface UploadedGame {
+  id: number;
+  white: string | null;
+  black: string | null;
+  result: string | null;
+  opening: string | null;
+  perspective: "white" | "black" | null;
+  move_count: number | null;
+  analysis_status: "pending" | "done" | "failed" | null;
+  created_at: string;
+  expires_at: string;
 }
 
 export function resultLabel(r: string | null) {

@@ -25,7 +25,7 @@ export default function RatingCard({ stat, points }: { stat: RatingStat; points:
   const atPeak = stat.current != null && stat.peak != null && stat.current >= stat.peak;
 
   return (
-    <article className="rounded-2xl border border-slate-800 bg-[#111A2E] p-4 transition hover:border-slate-700">
+    <article className="rounded-2xl border border-slate-800 bg-[#222222] p-4 transition hover:border-slate-700">
       <div className="flex items-center justify-between gap-2">
         <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${tone}`}>
           <Icon name={icon} size={12} />

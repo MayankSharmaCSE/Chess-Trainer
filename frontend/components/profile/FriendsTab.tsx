@@ -28,7 +28,7 @@ function FriendDialog({ friend, onClose }: { friend: DemoFriend; onClose: () => 
         role="dialog"
         aria-modal="true"
         aria-label={`${friend.username} profile`}
-        className="relative w-full max-w-sm rounded-2xl border border-slate-700 bg-[#111A2E] p-5 shadow-2xl"
+        className="relative w-full max-w-sm rounded-2xl border border-slate-700 bg-[#222222] p-5 shadow-2xl"
       >
         <button
           type="button"
@@ -152,7 +152,7 @@ export default function FriendsTab() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search players…"
-              className="w-full rounded-lg border border-slate-700 bg-[#0D1424] py-2 pl-9 pr-3 text-xs text-slate-200 placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-[#1A1A1A] py-2 pl-9 pr-3 text-xs text-slate-200 placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
             />
           </label>
         </div>
@@ -247,7 +247,7 @@ export default function FriendsTab() {
             {visibleFriends.map((friend) => (
               <article
                 key={friend.id}
-                className="flex flex-col rounded-2xl border border-slate-800 bg-[#111A2E] p-4 transition hover:border-slate-700"
+                className="flex flex-col rounded-2xl border border-slate-800 bg-[#222222] p-4 transition hover:border-slate-700"
               >
                 <div className="flex items-center gap-3">
                   <Avatar name={friend.username} online={friend.online} />

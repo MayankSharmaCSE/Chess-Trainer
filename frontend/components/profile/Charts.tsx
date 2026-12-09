@@ -1,3 +1,7 @@
+"use client";
+
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { formatShortDate } from "@/lib/profile";
 
 /* -------------------------------- sparkline ------------------------------- */
@@ -45,9 +49,53 @@ export interface RatingSeriesPoint {
   playedAt: string | null;
   result?: string | null;
   opponent?: string | null;
+  gameId?: number;
 }
 
+const RESULT_TEXT: Record<string, { label: string; tone: string }> = {
+  win: { label: "Win", tone: "text-emerald-300" },
+  loss: { label: "Loss", tone: "text-rose-300" },
+  draw: { label: "Draw", tone: "text-slate-300" },
+};
+
+function formatLongDate(iso: string | null): string {
+  if (!iso) return "Unknown date";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Unknown date";
+  return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+}
+
+function formatTime(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * Rating history line. Every point is one game's recorded rating, so the
+ * tooltip shows exactly the value the point is drawn at.
+ *
+ * Interaction (pointer events cover mouse, touch and pen):
+ *  - hover / drag across the chart: the nearest game is highlighted with a
+ *    marker, a vertical guide line and a tooltip;
+ *  - click / tap: pins that point (click it again, or press Escape, to unpin);
+ *  - keyboard: focus the chart, then ←/→ (Home/End) step through games.
+ */
 export function RatingChart({ points }: { points: RatingSeriesPoint[] }) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+
+  // A new series (time control / platform switch) clears the selection.
+  const seriesKey = `${points.length}:${points[0]?.playedAt ?? ""}:${points.at(-1)?.playedAt ?? ""}`;
+  const [lastKey, setLastKey] = useState(seriesKey);
+  if (lastKey !== seriesKey) {
+    setLastKey(seriesKey);
+    setHover(null);
+    setPinned(null);
+  }
+
   if (points.length === 0) {
     return (
       <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-slate-800 text-xs text-slate-500">
@@ -78,6 +126,60 @@ export function RatingChart({ points }: { points: RatingSeriesPoint[] }) {
   const last = points[points.length - 1];
   const delta = last.rating - first.rating;
 
+  const active = hover ?? pinned;
+  const activePoint = active != null ? points[active] : null;
+
+  /** Nearest game to a pointer position (points are evenly spaced in x). */
+  function indexAt(clientX: number): number | null {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width === 0) return null;
+    const vx = ((clientX - rect.left) / rect.width) * W;
+    if (points.length === 1) return 0;
+    const raw = ((vx - PX) / (W - PX * 2)) * (points.length - 1);
+    return Math.min(points.length - 1, Math.max(0, Math.round(raw)));
+  }
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    const current = active ?? points.length - 1;
+    let next: number | null = null;
+    if (event.key === "ArrowLeft") next = Math.max(0, current - 1);
+    else if (event.key === "ArrowRight") next = Math.min(points.length - 1, current + 1);
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = points.length - 1;
+    else if (event.key === "Escape") {
+      setPinned(null);
+      setHover(null);
+      return;
+    }
+    if (next != null) {
+      event.preventDefault();
+      setHover(null);
+      setPinned(next);
+    }
+  }
+
+  // Tooltip placement in % of the plot, kept inside the chart: flip to the
+  // left/right edge near the sides, and below the point near the top.
+  let tipStyle: React.CSSProperties | undefined;
+  let tipClass = "";
+  if (activePoint && active != null) {
+    const left = (x(active) / W) * 100;
+    const top = (y(activePoint.rating) / H) * 100;
+    const alignX = left < 22 ? "0%" : left > 78 ? "-100%" : "-50%";
+    const below = top < 45;
+    tipStyle = {
+      left: `${left}%`,
+      top: `${top}%`,
+      transform: `translate(${alignX}, ${below ? "14px" : "calc(-100% - 14px)"})`,
+    };
+    tipClass = below ? "origin-top" : "origin-bottom";
+  }
+  const res = activePoint?.result ? RESULT_TEXT[activePoint.result] : undefined;
+  const prev = active != null && active > 0 ? points[active - 1] : null;
+  const change = activePoint && prev ? activePoint.rating - prev.rating : null;
+
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
@@ -101,48 +203,138 @@ export function RatingChart({ points }: { points: RatingSeriesPoint[] }) {
           <span>{rawMax}</span>
           <span>{rawMin}</span>
         </div>
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className="h-auto w-full"
-          role="img"
-          aria-label={`Rating chart from ${first.rating} to ${last.rating}, high ${rawMax}, low ${rawMin}`}
-        >
-          {[0, 0.5, 1].map((fraction) => (
-            <line
-              key={fraction}
-              x1={PX}
-              x2={W - PX}
-              y1={PY + fraction * (H - PY * 2)}
-              y2={PY + fraction * (H - PY * 2)}
-              stroke="#1e293b"
-              strokeWidth="1"
-              strokeDasharray="4 6"
-            />
-          ))}
-          <path d={area} fill="#34d399" fillOpacity="0.1" />
-          <path d={line} fill="none" stroke="#34d399" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-          {points.map((point, index) => (
-            <circle
-              key={`${point.playedAt ?? "point"}-${index}`}
-              cx={x(index)}
-              cy={y(point.rating)}
-              r={index === points.length - 1 ? 4 : 2}
-              fill={index === points.length - 1 ? "#0A0F1D" : "#34d399"}
-              stroke="#34d399"
-              strokeWidth={index === points.length - 1 ? 2 : 1}
-              opacity={index === points.length - 1 ? 1 : 0.55}
+        <div className="relative min-w-0 flex-1">
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${W} ${H}`}
+            className="block h-auto w-full cursor-crosshair touch-pan-y select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+            role="img"
+            tabIndex={0}
+            aria-label={`Rating chart from ${first.rating} to ${last.rating}, high ${rawMax}, low ${rawMin}. Use the left and right arrow keys to inspect each game.`}
+            onPointerMove={(event) => setHover(indexAt(event.clientX))}
+            onPointerDown={(event) => {
+              // Touch has no hover: show the touched point right away.
+              if (event.pointerType !== "mouse") setHover(indexAt(event.clientX));
+            }}
+            onPointerLeave={() => setHover(null)}
+            onPointerCancel={() => setHover(null)}
+            onClick={(event) => {
+              const index = indexAt(event.clientX);
+              if (index == null) return;
+              setPinned((p) => (p === index ? null : index));
+            }}
+            onKeyDown={onKeyDown}
+            onBlur={() => setHover(null)}
+          >
+            {[0, 0.5, 1].map((fraction) => (
+              <line
+                key={fraction}
+                x1={PX}
+                x2={W - PX}
+                y1={PY + fraction * (H - PY * 2)}
+                y2={PY + fraction * (H - PY * 2)}
+                stroke="#1e293b"
+                strokeWidth="1"
+                strokeDasharray="4 6"
+              />
+            ))}
+            <path d={area} fill="#34d399" fillOpacity="0.1" />
+            <path d={line} fill="none" stroke="#34d399" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            {points.map((point, index) => (
+              <circle
+                key={`${point.gameId ?? point.playedAt ?? "point"}-${index}`}
+                cx={x(index)}
+                cy={y(point.rating)}
+                r={index === points.length - 1 ? 4 : 2}
+                fill={index === points.length - 1 ? "#151515" : "#34d399"}
+                stroke="#34d399"
+                strokeWidth={index === points.length - 1 ? 2 : 1}
+                opacity={active != null && active !== index ? 0.35 : index === points.length - 1 ? 1 : 0.55}
+              />
+            ))}
+            {activePoint && active != null && (
+              <g pointerEvents="none">
+                {/* crosshair: vertical guide through the selected game */}
+                <line
+                  x1={x(active)}
+                  x2={x(active)}
+                  y1={PY / 2}
+                  y2={H - PY / 2}
+                  stroke="#94a3b8"
+                  strokeOpacity="0.55"
+                  strokeWidth="1"
+                  strokeDasharray="3 4"
+                />
+                <line
+                  x1={PX}
+                  x2={W - PX}
+                  y1={y(activePoint.rating)}
+                  y2={y(activePoint.rating)}
+                  stroke="#94a3b8"
+                  strokeOpacity="0.18"
+                  strokeWidth="1"
+                />
+                <circle cx={x(active)} cy={y(activePoint.rating)} r="10" fill="#34d399" fillOpacity="0.18" />
+                <circle
+                  cx={x(active)}
+                  cy={y(activePoint.rating)}
+                  r="5.5"
+                  fill="#151515"
+                  stroke="#34d399"
+                  strokeWidth="2.5"
+                />
+              </g>
+            )}
+          </svg>
+
+          {activePoint && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={tipStyle}
+              className={`pointer-events-none absolute z-10 w-max min-w-[150px] max-w-[220px] rounded-lg border border-slate-700 bg-[#1b1b1b]/95 px-3 py-2 shadow-xl shadow-black/40 backdrop-blur-sm transition-[left,top,transform] duration-100 ease-out ${tipClass}`}
             >
-              <title>
-                {`${point.rating}${point.opponent ? ` vs ${point.opponent}` : ""} — ${formatShortDate(point.playedAt)}`}
-              </title>
-            </circle>
-          ))}
-        </svg>
+              <p className="flex items-baseline gap-2">
+                <span className="font-mono text-xl font-extrabold leading-none text-white">{activePoint.rating}</span>
+                {change != null && change !== 0 && (
+                  <span className={`font-mono text-[11px] font-bold ${change > 0 ? "text-emerald-300" : "text-rose-300"}`}>
+                    {change > 0 ? "+" : ""}
+                    {change}
+                  </span>
+                )}
+                <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-slate-500">Rating</span>
+              </p>
+              <p className="mt-1.5 text-[11px] text-slate-300">
+                {formatLongDate(activePoint.playedAt)}
+                {formatTime(activePoint.playedAt) && (
+                  <span className="text-slate-500"> · {formatTime(activePoint.playedAt)}</span>
+                )}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Game #{(active ?? 0) + 1}
+                <span className="text-slate-600"> of {points.length}</span>
+                {res && <span className={`font-semibold ${res.tone}`}> · {res.label}</span>}
+              </p>
+              {activePoint.opponent && (
+                <p className="mt-0.5 truncate text-[11px] text-slate-500">vs {activePoint.opponent}</p>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-      <div className="mt-1 flex justify-between pl-6 text-[10px] text-slate-600">
+      <div className="mt-1 flex items-center justify-between gap-2 pl-6 text-[10px] text-slate-600">
         <span>{formatShortDate(first.playedAt)}</span>
-        <span>
-          {points.length} rated game{points.length === 1 ? "" : "s"}
+        <span className="text-center">
+          {pinned != null && points[pinned]?.gameId != null ? (
+            <Link href={`/games/${points[pinned].gameId}`} className="font-semibold text-emerald-300 hover:underline">
+              Open game #{pinned + 1} →
+            </Link>
+          ) : (
+            <>
+              {points.length} rated game{points.length === 1 ? "" : "s"}
+              <span className="hidden sm:inline"> · hover or tap a point</span>
+            </>
+          )}
         </span>
         <span>{formatShortDate(last.playedAt)}</span>
       </div>

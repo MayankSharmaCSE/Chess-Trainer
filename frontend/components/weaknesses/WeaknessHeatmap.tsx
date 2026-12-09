@@ -14,7 +14,7 @@ const COL_LABEL: Record<Col, string> = {
 };
 
 function cellStyle(value: number, max: number): string {
-  if (value <= 0) return "bg-[#0B1120] text-slate-500";
+  if (value <= 0) return "bg-[#151515] text-slate-500";
   const t = max > 0 ? value / max : 0;
   if (t >= 0.66) return "bg-rose-500/15 text-rose-300";
   if (t >= 0.33) return "bg-amber-500/15 text-amber-300";
@@ -115,7 +115,7 @@ function WeaknessControls({
             value={manualActive ? "" : lastN ?? ""}
             disabled={manualActive}
             onChange={(e) => onLastN(e.target.value ? Number(e.target.value) : null)}
-            className="rounded-[8px] border border-slate-700 bg-[#111A2E] px-2.5 py-1.5 text-sm font-medium text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-[8px] border border-slate-700 bg-[#222222] px-2.5 py-1.5 text-sm font-medium text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <option value="">All</option>
             {LAST_N_OPTIONS.map((n) => (
@@ -129,7 +129,7 @@ function WeaknessControls({
           type="button"
           onClick={() => setPickerOpen((v) => !v)}
           aria-expanded={pickerOpen}
-          className="rounded-[8px] border border-slate-700 bg-[#111A2E] px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
+          className="rounded-[8px] border border-slate-700 bg-[#222222] px-3 py-1.5 text-sm font-semibold text-slate-100 hover:border-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300"
         >
           {pickerOpen ? "Hide games" : "Choose specific games"}
         </button>
@@ -157,7 +157,7 @@ function WeaknessControls({
         <ul className="grid max-h-64 gap-1.5 overflow-y-auto pr-1">
           {analyzedGames.map((g) => (
             <li key={g.id}>
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-slate-700 bg-[#111A2E] px-3 py-2 text-sm hover:border-slate-500">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-slate-700 bg-[#222222] px-3 py-2 text-sm hover:border-slate-500">
                 <input
                   type="checkbox"
                   checked={selected.includes(g.id)}

@@ -1,6 +1,7 @@
 """US-001 connect + US-002 sync + game library."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -20,7 +21,8 @@ from app.schemas.sync import (
     GameSummaryOut,
     SyncOut,
 )
-from app.services import chesscom, lichess
+from app.services import chesscom, library, lichess
+from app.services.ownership import library_query
 from app.services.store import relink_orphan_games, upsert_games
 
 router = APIRouter(prefix="/api", tags=["sync"])
@@ -36,9 +38,23 @@ def _validate(platform: str, username: str, client: httpx.Client) -> str | None:
     return lichess.validate_lichess_user(username, client)
 
 
-def _fetch(platform: str, username: str, max_games: int, client: httpx.Client) -> list[dict]:
+# Refresh ("only new games"): how far back to overlap the last stored game
+# (Lichess filters by start time, Chess.com by end time; duplicates in the
+# overlap are skipped by the external-id check), and the per-refresh cap.
+REFRESH_OVERLAP = timedelta(hours=6)
+REFRESH_MAX_GAMES = 500
+
+
+def _fetch(
+    platform: str, username: str, max_games: int, client: httpx.Client,
+    since: datetime | None = None,
+) -> list[dict]:
     if platform == "chesscom":
+        if since is not None:
+            return chesscom.fetch_chesscom_games(username, max_games, client, since=since)
         return chesscom.fetch_chesscom_games(username, max_games, client)
+    if since is not None:
+        return lichess.fetch_lichess_games(username, max_games, client, since_ms=int(since.timestamp() * 1000))
     return lichess.fetch_lichess_games(username, max_games, client)
 
 
@@ -55,7 +71,9 @@ def _out(account: ConnectedAccount) -> AccountOut:
 
 
 def _remove_account(db: Session, account: ConnectedAccount) -> None:
-    """Disconnect: the imported games are kept, unlinked from the account.
+    """Disconnect: the imported games are kept (with their analysis) but
+    unlinked, which removes them from the library; reconnecting the same
+    username re-links them.
 
     SQLite FK cascades are not enforced, so games are unlinked explicitly
     (they must never resolve to a disconnected account).
@@ -166,9 +184,16 @@ def disconnect(account_id: int, db: Session = Depends(get_db), user: User = Depe
 def sync(
     account_id: int,
     max_games: int = Query(default=50, ge=1, le=200),
+    only_new: bool = Query(default=False),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    """Import the account's games; existing games are never re-imported or re-analysed.
+
+    only_new=true (the Refresh Games button): ask the platform only for games
+    played after the newest game already stored for this account (minus a
+    small overlap), up to REFRESH_MAX_GAMES, instead of the newest max_games.
+    """
     account = (
         db.query(ConnectedAccount)
         .filter(ConnectedAccount.id == account_id, ConnectedAccount.user_id == user.id)
@@ -179,7 +204,14 @@ def sync(
     platform_label = "Chess.com" if account.platform == "chesscom" else "Lichess"
     try:
         with _client() as client:
-            items = _fetch(account.platform, account.platform_username, max_games, client)
+            since = None
+            if only_new and account.last_synced_played_at is not None:
+                last = account.last_synced_played_at
+                if last.tzinfo is None:  # SQLite returns naive UTC
+                    last = last.replace(tzinfo=timezone.utc)
+                since = last - REFRESH_OVERLAP
+            limit = REFRESH_MAX_GAMES if since is not None else max_games
+            items = _fetch(account.platform, account.platform_username, limit, client, since)
     except httpx.HTTPStatusError as e:
         # Persist the failure so the account card can show "Sync failed".
         account.status = "sync_failed"
@@ -202,7 +234,7 @@ def sync(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"{platform_label} API is unreachable. Retry in a bit.",
         )
-    imported, skipped, failed = upsert_games(db, user.id, account, items)
+    imported, skipped, failed, rejected = upsert_games(db, user.id, account, items)
     # Re-attach legacy/orphaned games (NULL or dead account_id) that this
     # account actually played — including rows outside the current fetch
     # window. Games linked to other live accounts are never touched.
@@ -230,7 +262,7 @@ def sync(
     if newest:
         account.last_synced_played_at = newest[0]
     db.commit()
-    total = db.query(Game).filter(Game.user_id == user.id).count()
+    total = library_query(db, user.id).count()  # My Games size, never uploads/stale games
     # Honest status: never report success when nothing usable came back.
     if not items:
         sync_status = "no_games"
@@ -248,6 +280,7 @@ def sync(
         status=sync_status,
         failed=failed,
         relinked=relinked,
+        rejected=rejected,
     )
 
 
@@ -255,12 +288,26 @@ def sync(
 def list_games(
     platform: str | None = Query(default=None),
     account_id: int | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=64, description="opponent username contains"),
+    result: Literal["win", "loss", "draw"] | None = Query(default=None),
+    time_class: Literal["bullet", "blitz", "rapid", "classical", "daily"] | None = Query(default=None),
+    opening: str | None = Query(default=None, max_length=255),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    sort: Literal["newest", "oldest"] = Query(default="newest"),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    q = db.query(Game).filter(Game.user_id == user.id)
+    """The user's game library ("My Games"), filtered and paged.
+
+    Scoped on the server to games of the authenticated user's currently
+    connected accounts that those usernames actually played (see
+    services/ownership.py). Games kept after a disconnect, bot games and
+    manual PGN uploads never appear here; filters only narrow that set.
+    """
+    base = library_query(db, user.id)
     if account_id is not None:
         # Scope the library to one connected account; reject foreign ids.
         owned = (
@@ -270,12 +317,52 @@ def list_games(
         )
         if owned is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
-        q = q.filter(Game.account_id == account_id)
+        base = base.filter(Game.account_id == account_id)
     if platform:
-        q = q.filter(Game.platform == platform)
-    total = q.count()
-    games = q.order_by(Game.played_at.desc().nullslast(), Game.id.desc()).offset(offset).limit(limit).all()
-    return GamesPage(games=[GameSummaryOut.model_validate(g) for g in games], total=total)
+        base = base.filter(Game.platform == platform)
+    openings = sorted(
+        {o for (o,) in base.with_entities(Game.opening_name).distinct() if o},
+        key=str.lower,
+    )
+    qy = base
+    if q and q.strip():
+        qy = qy.filter(Game.opponent.ilike(f"%{q.strip()}%"))
+    if result:
+        qy = qy.filter(Game.user_result == result)
+    if opening:
+        qy = qy.filter(Game.opening_name == opening)
+    if date_from:
+        qy = qy.filter(Game.played_at >= datetime.combine(date_from, time.min))
+    if date_to:
+        qy = qy.filter(Game.played_at < datetime.combine(date_to + timedelta(days=1), time.min))
+    order = (
+        (Game.played_at.desc().nullslast(), Game.id.desc())
+        if sort == "newest"
+        else (Game.played_at.asc().nullslast(), Game.id.asc())
+    )
+    qy = qy.order_by(*order)
+    if time_class:
+        # Time class is derived from the stored string, so filter in Python
+        # over (id, time_control) only, then load just the requested page.
+        ids = [gid for gid, tc in qy.with_entities(Game.id, Game.time_control)
+               if library.time_class(tc) == time_class]
+        total = len(ids)
+        page_ids = ids[offset:offset + limit]
+        by_id = {g.id: g for g in db.query(Game).filter(Game.id.in_(page_ids))} if page_ids else {}
+        games = [by_id[i] for i in page_ids]
+    else:
+        total = qy.count()
+        games = qy.offset(offset).limit(limit).all()
+    extras = library.review_numbers(db, games)
+    out = []
+    for g in games:
+        row = GameSummaryOut.model_validate(g)
+        row.time_class = library.time_class(g.time_control)
+        row.move_count = library.move_count(g.pgn)
+        for k, v in extras.get(g.id, {}).items():
+            setattr(row, k, v)
+        out.append(row)
+    return GamesPage(games=out, total=total, openings=openings)
 
 
 @router.get("/games/{game_id}", response_model=GameDetailOut)

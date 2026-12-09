@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 
 import httpx
 
+from app.services.ownership import plays_in
+
 API = "https://api.chess.com/pub"
 HEADERS = {"User-Agent": "ChessLens/0.1 (chess training app)"}
 MAX_ARCHIVES_PER_SYNC = 12
@@ -49,11 +51,31 @@ def _normalize(g: dict) -> dict:
     }
 
 
-def fetch_chesscom_games(username: str, max_games: int, client: httpx.Client) -> list[dict]:
-    """Newest-first games across monthly archives (stops once max_games is reached)."""
+def _archive_month(url: str) -> tuple[int, int] | None:
+    """(year, month) from an archive URL ending in /YYYY/MM."""
+    parts = url.rstrip("/").split("/")
+    try:
+        return int(parts[-2]), int(parts[-1])
+    except (ValueError, IndexError):
+        return None
+
+
+def fetch_chesscom_games(
+    username: str, max_games: int, client: httpx.Client, since: datetime | None = None
+) -> list[dict]:
+    """Newest-first games across monthly archives (stops once max_games is reached).
+
+    Only games where ``username`` is white or black are returned.
+    With `since` (a refresh), only games that ENDED after it are returned:
+    archives from earlier months are not downloaded at all, and the walk stops
+    at the first older game, so a refresh costs one request per new month.
+    """
     r = client.get(f"{API}/player/{username}/games/archives", headers=HEADERS)
     r.raise_for_status()
     archives: list[str] = r.json().get("archives", [])
+    if since is not None:
+        first = (since.year, since.month)
+        archives = [a for a in archives if (_archive_month(a) or first) >= first]
     out: list[dict] = []
     for archive_url in reversed(archives[-MAX_ARCHIVES_PER_SYNC:]):
         if len(out) >= max_games:
@@ -64,6 +86,14 @@ def fetch_chesscom_games(username: str, max_games: int, client: httpx.Client) ->
         for g in reversed(ar.json().get("games", [])):
             if len(out) >= max_games:
                 break
-            if g.get("pgn"):
-                out.append(_normalize(g))
+            ended = _dt(g.get("end_time"))
+            if since is not None and ended is not None and ended <= since:
+                return out  # everything after this is older still
+            if not g.get("pgn"):
+                continue
+            item = _normalize(g)
+            # Ownership: an archive is the player's own, but never trust it
+            # blindly — keep only games this username actually played.
+            if plays_in(item, username):
+                out.append(item)
     return out

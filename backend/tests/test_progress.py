@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.db.base import SessionLocal
 from app.models.analysis import GameAnalysis, MoveAnalysis
 from app.models.game import Game
+from tests._ownership import own_games
 from app.models.training import TrainingAttempt, TrainingDrill
 
 
@@ -77,6 +78,7 @@ def _seed(user_id: int):
             TrainingAttempt(drill_id=d1.id, user_id=user_id, played_uci="e2e4", correct=True),
             TrainingAttempt(drill_id=d2.id, user_id=user_id, played_uci="e2e4", correct=False),
         ])
+        own_games(db, user_id)
         db.commit()
     finally:
         db.close()

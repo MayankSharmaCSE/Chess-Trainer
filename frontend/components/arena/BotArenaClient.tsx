@@ -230,7 +230,7 @@ export default function BotArenaClient() {
             return (
               <div
                 key={bot.id}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-slate-800 bg-[#111A2E]/90 p-6 shadow-xl transition-all duration-300 hover:-translate-y-1 hover:border-slate-700 hover:shadow-2xl hover:shadow-black/60"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-slate-800 bg-[#222222]/90 p-6 shadow-xl transition-all duration-300 hover:-translate-y-1 hover:border-slate-700 hover:shadow-2xl hover:shadow-black/60"
               >
                 {/* Header row: Avatar, Name, Rating, Badge */}
                 <div>

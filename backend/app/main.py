@@ -15,6 +15,7 @@ from app.api.routes_opening_training import router as opening_training_router
 from app.api.routes_progress import router as progress_router
 from app.api.routes_sync import router as sync_router
 from app.api.routes_training import router as training_router
+from app.api.routes_uploads import router as uploads_router
 from app.api.routes_weaknesses import router as weaknesses_router
 from app.core.config import FRONTEND_URL
 from app.db.base import init_db
@@ -50,6 +51,7 @@ app.include_router(detailed_router)
 app.include_router(weaknesses_router)
 app.include_router(training_router)
 app.include_router(progress_router)
+app.include_router(uploads_router)
 
 
 @app.get("/healthz")

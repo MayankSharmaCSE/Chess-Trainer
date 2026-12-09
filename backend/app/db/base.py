@@ -65,6 +65,7 @@ ADDITIVE_COLUMNS: dict[str, list[str]] = {
     "users": [
         "password_changed_at",
         "session_version",
+        "avatar_data",
     ],
     "password_reset_tokens": [
         "sent_at",

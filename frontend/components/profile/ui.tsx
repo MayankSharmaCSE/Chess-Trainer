@@ -18,6 +18,7 @@ const AVATAR_SIZES = {
   sm: "h-9 w-9 text-[11px] rounded-lg",
   md: "h-11 w-11 text-sm rounded-xl",
   lg: "h-20 w-20 text-2xl rounded-2xl",
+  xl: "h-24 w-24 text-3xl rounded-full sm:h-28 sm:w-28",
 };
 
 function initialsOf(name: string): string {
@@ -26,26 +27,37 @@ function initialsOf(name: string): string {
   return name.trim().slice(0, 2).toUpperCase() || "?";
 }
 
+/**
+ * The one avatar used across ChessLens: the user's uploaded picture when
+ * `src` is set, otherwise coloured initials.
+ */
 export function Avatar({
   name,
+  src,
   size = "md",
   online = false,
   className = "",
 }: {
   name: string;
+  src?: string | null;
   size?: keyof typeof AVATAR_SIZES;
   online?: boolean;
   className?: string;
 }) {
   let hash = 0;
   for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 997;
-  const tone = AVATAR_TONES[hash % AVATAR_TONES.length];
+  const tone = src ? "border-ct-border bg-ct-surface" : AVATAR_TONES[hash % AVATAR_TONES.length];
   return (
     <span className={`relative inline-flex flex-none items-center justify-center border font-display font-extrabold tracking-wide ${AVATAR_SIZES[size]} ${tone} ${className}`}>
-      <span aria-hidden="true">{initialsOf(name)}</span>
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element -- data: URL, nothing to optimise
+        <img src={src} alt="" className="h-full w-full rounded-[inherit] object-cover" draggable={false} />
+      ) : (
+        <span aria-hidden="true">{initialsOf(name)}</span>
+      )}
       {online && (
         <span
-          className={`absolute -bottom-0.5 -right-0.5 rounded-full border-2 border-[#111A2E] bg-emerald-400 ${
+          className={`absolute -bottom-0.5 -right-0.5 rounded-full border-2 border-[#222222] bg-emerald-400 ${
             size === "lg" ? "h-4 w-4" : size === "md" ? "h-3 w-3" : "h-2.5 w-2.5"
           }`}
           title="Online"
@@ -111,7 +123,7 @@ export function Panel({
 }) {
   const hasHeader = title !== undefined || action !== undefined;
   return (
-    <section className={`overflow-hidden rounded-2xl border border-slate-800 bg-[#111A2E] ${className}`}>
+    <section className={`overflow-hidden rounded-2xl border border-slate-800 bg-[#222222] ${className}`}>
       {hasHeader && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-3 sm:px-5">
           <div className="min-w-0">

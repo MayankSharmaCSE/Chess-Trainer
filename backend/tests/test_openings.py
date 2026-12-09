@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.db.base import SessionLocal, init_db
 from app.models.game import Game
+from tests._ownership import own_games
 from app.models.opening import Opening, OpeningNode
 from app.services.openings import importer, stats as stats_svc
 from app.services.openings.describe import describe_move
@@ -295,6 +296,7 @@ def _add_game(user_id: int, pgn: str, color: str, result: str, tc: str = "180", 
         db.add(Game(user_id=user_id, platform="chesscom", external_id=uuid.uuid4().hex, pgn=pgn,
                     user_color=color, user_result=result, time_control=tc, white_rating=rating,
                     black_rating=rating, played_at=datetime.now(timezone.utc)))
+        own_games(db, user_id)
         db.commit()
 
 

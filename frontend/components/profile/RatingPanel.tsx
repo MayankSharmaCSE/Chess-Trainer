@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import type { GameSummary } from "@/lib/bff";
+import { platformLabel, type GameSummary } from "@/lib/bff";
 import { RatingChart } from "./Charts";
 import { EmptyState } from "./ui";
 import {
@@ -34,8 +34,23 @@ export default function RatingPanel({
   }, [defaultSpeed, games, rated]);
 
   const [speed, setSpeed] = useState<Speed>(initial);
-  const points = useMemo(() => ratingPoints(games, speed), [games, speed]);
-  const stat = stats.find((entry) => entry.speed === speed);
+  // Chess.com and Lichess ratings are different pools: never draw them as
+  // one line. When both have rated games in this time control, pick one.
+  const allPoints = useMemo(() => ratingPoints(games, speed), [games, speed]);
+  const platforms = useMemo(() => [...new Set(allPoints.map((p) => p.platform))].sort(), [allPoints]);
+  const [platformChoice, setPlatformChoice] = useState<string | null>(null);
+  const platform = platforms.length > 1 ? (platformChoice && platforms.includes(platformChoice) ? platformChoice : platforms[0]) : null;
+  const points = useMemo(
+    () => (platform ? allPoints.filter((p) => p.platform === platform) : allPoints),
+    [allPoints, platform]
+  );
+  const baseStat = stats.find((entry) => entry.speed === speed);
+  const stat = platform
+    ? {
+        current: points.at(-1)?.rating ?? null,
+        peak: points.length ? Math.max(...points.map((p) => p.rating)) : null,
+      }
+    : baseStat;
 
   if (games.length === 0) {
     return (
@@ -80,6 +95,26 @@ export default function RatingPanel({
           ))}
         </div>
       </div>
+
+      {platform && (
+        <div className="mt-3 flex flex-wrap items-center gap-1" role="group" aria-label="Rating pool">
+          {platforms.map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPlatformChoice(p)}
+              aria-pressed={platform === p}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                platform === p
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-slate-800 bg-slate-900/50 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+              }`}
+            >
+              {platformLabel(p)}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className={compact ? "mt-3" : "mt-4"}>
         <RatingChart points={points} />

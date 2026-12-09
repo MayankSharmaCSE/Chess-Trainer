@@ -8,6 +8,7 @@ from app.db.base import get_db
 from app.models.account import ConnectedAccount
 from app.models.analysis import GameAnalysis
 from app.models.game import Game
+from app.services.ownership import personal_condition
 from app.models.user import User
 from app.schemas.weaknesses import AnalyzedGame, WeaknessReport
 from app.services.weaknesses import get_weakness_report
@@ -80,7 +81,7 @@ def weakness_games(
         db.query(Game)
         .join(GameAnalysis, GameAnalysis.game_id == Game.id)
         .filter(
-            Game.user_id == user.id,
+            personal_condition(user.id),
             GameAnalysis.user_id == user.id,
             GameAnalysis.status == "done",
         )
