@@ -77,7 +77,7 @@ def test_reported_game_phases_and_highlights_agree():
     hi = compute_highlights(rows)
     assert hi["accuracy"] == {"white": 75.4, "black": 60.0}
     assert hi["acpl"] == {"white": 50.2, "black": 106.3}
-    assert hi["accuracy_model"] == A.MODEL_VERSION
+    assert hi["accuracy_model"] == A.ALL_MODELS_VERSION
     assert hi["phases"]["Opening"]["white_accuracy"] == 65.5
     assert hi["phases"]["Opening"]["black_accuracy"] == 52.8
     assert hi["phases"]["Middlegame"]["white_accuracy"] == 99.1
@@ -181,3 +181,53 @@ def test_non_contiguous_rows_give_no_accuracy():
     rows = rows_from(ONE_PIECE_VS_YUVRAJ)[1:]
     assert A.score_stored_moves(rows) == []
     assert A.aggregate([]) is None
+
+
+# ---------------------------------------------------------------- Chess.com-style model
+
+def _cc(evals, ratings=(None, None)):
+    cps = [A.white_cp(c, m, i) for i, (c, m) in enumerate(evals)]
+    return A.score_moves(cps, A.CHESSCOM, ratings)
+
+
+def test_chesscom_model_is_tagged_and_bounded():
+    scores = _cc(ONE_PIECE_VS_YUVRAJ)
+    assert scores and all(s.model == A.CHESSCOM for s in scores)
+    assert all(0 <= s.accuracy <= 100 and s.weight > 0 for s in scores)
+    for side in (True, False):
+        acc = A.aggregate([s for s in scores if s.white == side])
+        assert acc is not None and 0 <= acc <= 100
+
+
+def test_chesscom_model_zero_loss_is_full_accuracy():
+    assert A.cc_move_accuracy(60.0, 60.0) == 100.0
+    assert A.cc_move_accuracy(60.0, 65.0) == 100.0
+    assert A.cc_move_accuracy(60.0, 50.0) < A.cc_move_accuracy(60.0, 55.0) < 100.0
+
+
+def test_chesscom_model_white_and_black_use_identical_maths():
+    base = _cc(ONE_PIECE_VS_YUVRAJ, (1100, 800))
+    flipped = _cc(mirror(ONE_PIECE_VS_YUVRAJ), (800, 1100))
+    # Mirroring inserts one opening ply, so mover-relative scores line up shifted by one.
+    assert [round(s.accuracy, 6) for s in base] == [round(s.accuracy, 6) for s in flipped[1:]]
+
+
+def test_chesscom_model_keeps_acpl_and_differs_from_lichess():
+    cps = [A.white_cp(c, m, i) for i, (c, m) in enumerate(ONE_PIECE_VS_YUVRAJ)]
+    li, cc = A.score_moves(cps), A.score_moves(cps, A.CHESSCOM)
+    assert [s.loss_cp for s in li] == [s.loss_cp for s in cc]
+    assert A.aggregate([s for s in li if not s.white]) != A.aggregate([s for s in cc if not s.white])
+
+
+def test_unknown_model_is_rejected():
+    with pytest.raises(ValueError):
+        A.score_moves([0, 0, 0], "nope")
+
+
+def test_highlights_include_chesscom_style_estimate():
+    hi = compute_highlights(rows_from(ONE_PIECE_VS_YUVRAJ, STORED_CP_LOSS), (1102, 784))
+    est = hi["accuracy_chesscom_style"]
+    assert set(est) == {"white", "black"}
+    assert all(v is not None and 0 <= v <= 100 for v in est.values())
+    # The default Lichess numbers are unchanged by the second model.
+    assert hi["accuracy"] == {"white": 75.4, "black": 60.0}

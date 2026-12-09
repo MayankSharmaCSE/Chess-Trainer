@@ -77,9 +77,48 @@ export function whiteCp(cp: number | null, mate: number | null, positionIndex: n
   return Math.max(-CP_CEILING, Math.min(CP_CEILING, cp ?? 0));
 }
 
-export function winPercent(whiteCpValue: number): number {
+export function winPercent(whiteCpValue: number, k: number = WIN_K): number {
   const cp = Math.max(-CP_CEILING, Math.min(CP_CEILING, whiteCpValue));
-  return 50 + 50 * (2 / (1 + Math.exp(-WIN_K * cp)) - 1);
+  return 50 + 50 * (2 / (1 + Math.exp(-k * cp)) - 1);
+}
+
+/*
+ * Accuracy models the user can pick on the review page.
+ *  - "lichess": the published Lichess win-probability method (default).
+ *  - "chesscom": a Chess.com-STYLE ESTIMATE. Chess.com's CAPS2 is private; these
+ *    constants are a black-box fit to accuracies Chess.com published for real
+ *    games. Mirror of the CC_* constants in backend app/services/accuracy.py.
+ */
+export type AccuracyModel = "lichess" | "chesscom";
+export const ACCURACY_MODELS: { id: AccuracyModel; label: string; hint: string }[] = [
+  {
+    id: "lichess",
+    label: "Lichess",
+    hint: "Lichess's published win-probability method. Your worst blunders weigh heavily.",
+  },
+  {
+    id: "chesscom",
+    label: "Chess.com-style",
+    hint: "Our estimate tuned to match Chess.com's accuracy scores. Not Chess.com's official number. Steady play counts more than single blunders.",
+  },
+];
+const CC_WIN_K = 0.000824;
+const CC_RATING_K = 0.0;
+const CC_REF_RATING = 1200;
+const CC_B = 0.2559;
+const CC_C = 1.0459;
+const CC_P = 0.3441;
+const CC_ALPHA = 0.1387;
+
+function ccWinK(rating: number | null): number {
+  const r = rating ?? CC_REF_RATING;
+  return CC_WIN_K * Math.exp((CC_RATING_K * (r - CC_REF_RATING)) / 400);
+}
+
+export function ccMoveAccuracy(winBefore: number, winAfter: number): number {
+  const drop = winBefore - winAfter;
+  if (drop <= 0) return 100;
+  return Math.max(0, Math.min(100, 100 * Math.exp(-CC_B * drop ** CC_C)));
 }
 
 export function moveAccuracy(winBefore: number, winAfter: number): number {
@@ -95,6 +134,7 @@ export interface MoveScore {
   accuracy: number;
   weight: number;
   lossCp: number;
+  model: AccuracyModel;
   phase: "Opening" | "Middlegame" | "Endgame";
 }
 
@@ -103,44 +143,72 @@ function stdev(xs: number[]): number {
   return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length);
 }
 
+/** Clamped std-dev of win% over the sliding window around each move. */
+function volatility(wins: number[]): number[] {
+  const n = wins.length - 1;
+  const window = Math.max(2, Math.min(8, Math.floor(n / 10)));
+  const windows: number[][] = [];
+  for (let i = 0; i < Math.max(0, Math.min(window, wins.length) - 2); i++) windows.push(wins.slice(0, window));
+  for (let i = 0; i + window <= wins.length; i++) windows.push(wins.slice(i, i + window));
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(Math.max(0.5, Math.min(12, stdev(windows[Math.min(i, windows.length - 1)]))));
+  return out;
+}
+
 /** Per-move accuracy/weight/clamped loss from stored analysis rows (null if plies are not contiguous). */
-export function scoreMoves(moves: MoveAnalysis[]): MoveScore[] {
+export function scoreMoves(
+  moves: MoveAnalysis[],
+  model: AccuracyModel = "lichess",
+  ratings: [number | null, number | null] = [null, null]
+): MoveScore[] {
   const ordered = [...moves].sort((a, b) => a.ply - b.ply);
   if (!ordered.length || ordered.some((m, i) => m.ply !== i + 1)) return [];
   const cps = [whiteCp(ordered[0].eval_before_cp, ordered[0].mate_before, 0)];
   for (const m of ordered) cps.push(whiteCp(m.eval_after_cp, m.mate_after, m.ply));
   const n = cps.length - 1;
-  const wins = cps.map(winPercent);
-  const window = Math.max(2, Math.min(8, Math.floor(n / 10)));
-  const windows: number[][] = [];
-  for (let i = 0; i < Math.max(0, Math.min(window, wins.length) - 2); i++) windows.push(wins.slice(0, window));
-  for (let i = 0; i + window <= wins.length; i++) windows.push(wins.slice(i, i + window));
+  // The Chess.com-style curve depends on the mover's rating, so each side gets its own win% series.
+  const winsW = cps.map((c) => (model === "lichess" ? winPercent(c) : winPercent(c, ccWinK(ratings[0]))));
+  const winsB = model === "lichess" ? winsW : cps.map((c) => winPercent(c, ccWinK(ratings[1])));
+  const volW = volatility(winsW);
+  const volB = model === "lichess" ? volW : volatility(winsB);
   const out: MoveScore[] = [];
   for (let i = 0; i < n; i++) {
     const white = i % 2 === 0;
+    const wins = white ? winsW : winsB;
     const before = white ? wins[i] : 100 - wins[i];
     const after = white ? wins[i + 1] : 100 - wins[i + 1];
-    const weight = Math.max(0.5, Math.min(12, stdev(windows[Math.min(i, windows.length - 1)])));
+    const vol = (white ? volW : volB)[i];
     const loss = white ? cps[i] - cps[i + 1] : cps[i + 1] - cps[i];
-    // The engine's own move scores 100: a drop is search noise between two searches.
+    // The engine's own move scores 100 in either model: a drop is search
+    // noise between two separate searches, not an error by the player.
     const m = ordered[i];
     const best = !!m.best_uci && m.best_uci === m.played_uci;
+    const acc = model === "lichess" ? moveAccuracy(before, after) : ccMoveAccuracy(before, after);
     out.push({
       ply: i + 1,
       white,
-      accuracy: best ? 100 : moveAccuracy(before, after),
-      weight,
+      accuracy: best ? 100 : acc,
+      weight: model === "lichess" ? vol : vol ** CC_ALPHA,
       lossCp: best ? 0 : Math.max(0, loss),
+      model,
       phase: movePhase(m),
     });
   }
   return out;
 }
 
-/** Player accuracy = (volatility-weighted mean + harmonic mean) / 2 of move accuracies. */
+/**
+ * Player accuracy, using the model the moves were scored with:
+ *  - lichess: (volatility-weighted mean + harmonic mean) / 2
+ *  - chesscom: weighted power mean with exponent CC_P
+ */
 export function aggregateAccuracy(scores: MoveScore[]): number | null {
   if (!scores.length) return null;
   const tw = scores.reduce((s, m) => s + m.weight, 0);
+  if (scores[0].model === "chesscom") {
+    const pm = (scores.reduce((s, m) => s + m.weight * Math.max(1, m.accuracy) ** CC_P, 0) / tw) ** (1 / CC_P);
+    return Math.round(pm * 10) / 10;
+  }
   const weighted = scores.reduce((s, m) => s + m.accuracy * m.weight, 0) / tw;
   const harmonic = scores.length / scores.reduce((s, m) => s + 1 / Math.max(1, m.accuracy), 0);
   return Math.round(((weighted + harmonic) / 2) * 10) / 10;
@@ -241,11 +309,11 @@ function sideStats(moves: MoveAnalysis[], scores: MoveScore[], opponentRating: n
   return { moves: moves.length, accuracy, meanLoss, counts, phases, estRating };
 }
 
-export function buildStats(moves: MoveAnalysis[], game: GameDetail): ReviewStats {
+export function buildStats(moves: MoveAnalysis[], game: GameDetail, model: AccuracyModel = "lichess"): ReviewStats {
   // White moves on odd plies, Black on even plies.
   const white = moves.filter((m) => m.ply % 2 === 1);
   const black = moves.filter((m) => m.ply % 2 === 0);
-  const scores = scoreMoves(moves);
+  const scores = scoreMoves(moves, model, [game.white_rating, game.black_rating]);
   return {
     white: sideStats(white, scores.filter((s) => s.white), game.black_rating),
     black: sideStats(black, scores.filter((s) => !s.white), game.white_rating),

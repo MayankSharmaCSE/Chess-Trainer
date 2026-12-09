@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Chess } from "chess.js";
 import { api, ApiError, type AnalysisOut, type GameDetail, type MoveAnalysis } from "@/lib/bff";
 import {
+  ACCURACY_MODELS,
   buildGraphPoints,
   buildReplay,
   buildStats,
   capturedFromFen,
+  type AccuracyModel,
   type ReviewFilter,
 } from "@/lib/review";
 import GameReviewHeader from "./GameReviewHeader";
@@ -22,6 +24,28 @@ import GameStatistics from "./GameStatistics";
 import SummaryTabs from "./SummaryTabs";
 
 const ANALYSIS_DEPTH = 15;
+const ACCURACY_MODEL_KEY = "chesslens.accuracyModel";
+const ACCURACY_MODEL_EVENT = "chesslens:accuracy-model";
+
+// The player's accuracy-method choice lives in localStorage (remembered across
+// games and tabs); "lichess" on the server and until a choice is made.
+function subscribeAccModel(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(ACCURACY_MODEL_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(ACCURACY_MODEL_EVENT, onChange);
+  };
+}
+
+function readAccModel(): AccuracyModel {
+  return window.localStorage.getItem(ACCURACY_MODEL_KEY) === "chesscom" ? "chesscom" : "lichess";
+}
+
+function chooseAccModel(m: AccuracyModel) {
+  window.localStorage.setItem(ACCURACY_MODEL_KEY, m);
+  window.dispatchEvent(new Event(ACCURACY_MODEL_EVENT));
+}
 
 export default function GameReview({ id }: { id: string }) {
   const [game, setGame] = useState<GameDetail | null>(null);
@@ -33,6 +57,8 @@ export default function GameReview({ id }: { id: string }) {
   const [ply, setPly] = useState(0);
   const [orientation, setOrientation] = useState<"white" | "black">("white");
   const [filter, setFilter] = useState<ReviewFilter>("all");
+  // Which accuracy method the player wants to see; remembered across games.
+  const accModel = useSyncExternalStore<AccuracyModel>(subscribeAccModel, readAccModel, () => "lichess");
   const [playing, setPlaying] = useState(false);
   // Variation explorer: step through the engine PV for one selected move.
   const [explorer, setExplorer] = useState<{ ply: number; step: number } | null>(null);
@@ -140,9 +166,10 @@ export default function GameReview({ id }: { id: string }) {
   );
   const analyzed = analysis?.status === "done" && (analysis?.moves?.length ?? 0) > 0;
   const stats = useMemo(
-    () => (analyzed && game && analysis ? buildStats(analysis.moves, game) : null),
-    [analyzed, game, analysis]
+    () => (analyzed && game && analysis ? buildStats(analysis.moves, game, accModel) : null),
+    [analyzed, game, analysis, accModel]
   );
+  const accModelInfo = ACCURACY_MODELS.find((m) => m.id === accModel) ?? ACCURACY_MODELS[0];
   const graphPoints = useMemo(
     () => (analyzed && analysis ? buildGraphPoints(analysis.moves) : []),
     [analyzed, analysis]
@@ -319,6 +346,31 @@ export default function GameReview({ id }: { id: string }) {
 
         {/* RIGHT: review panel, move list, graph (~35%) */}
         <aside aria-label="Game review panel" className="flex min-w-0 flex-col gap-4">
+          {stats && (
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#7C786F]">Accuracy method</p>
+                <div role="radiogroup" aria-label="Accuracy method" className="flex rounded-full border border-[#3A3935] bg-[#21201D] p-0.5">
+                  {ACCURACY_MODELS.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={accModel === m.id}
+                      title={m.hint}
+                      onClick={() => chooseAccModel(m.id)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                        accModel === m.id ? "bg-[#81B64C] text-[#1E1D1A]" : "text-[#A39F97] hover:text-[#E9E7E2]"
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-[10px] leading-snug text-[#7C786F]">{accModelInfo.hint}</p>
+            </div>
+          )}
           {stats && (
             <div className="grid grid-cols-2 gap-2">
               {([

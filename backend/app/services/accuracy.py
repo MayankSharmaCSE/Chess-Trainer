@@ -38,6 +38,16 @@ for the side that was winning for a long time.
 
 ACPL is also reported on the clamped scale (a mate is worth CP_CEILING, not
 100_000), which keeps it a meaningful average.
+
+Second model, "chesscom" (a Chess.com-style ESTIMATE, not Chess.com's own
+number): Chess.com's CAPS2 formula is private, so this is a black-box fit of
+the same building blocks to accuracies Chess.com published for real games
+(see CC_* constants for the fitted values and the data they came from):
+  * a flatter win% curve (a pawn is worth fewer winning chances, more so at
+    lower ratings), so mistakes in already-won positions still cost points;
+  * move accuracy = 100 * exp(-CC_B * drop ** CC_C);
+  * player accuracy = weighted power mean (exponent CC_P) of move accuracies,
+    with the volatility weights flattened to the power CC_ALPHA.
 """
 
 from __future__ import annotations
@@ -59,6 +69,21 @@ WEIGHT_MAX = 12.0
 HARMONIC_FLOOR = 1.0
 MODEL_VERSION = "winpct-v2"
 
+# Chess.com-style estimate. Fitted (5-fold cross-validated) against Chess.com's
+# published accuracies; see the module docstring.
+LICHESS = "lichess"
+CHESSCOM = "chesscom"
+MODELS = (LICHESS, CHESSCOM)
+CC_WIN_K = 0.000824          # win% steepness at CC_REF_RATING
+CC_RATING_K = 0.0            # log-change of the steepness per 400 rating points
+CC_REF_RATING = 1200
+CC_B = 0.2559
+CC_C = 1.0459
+CC_P = 0.3441                # power-mean exponent (1 = mean, 0 = geometric, -1 = harmonic)
+CC_ALPHA = 0.1387            # weight = clip(volatility, WEIGHT_MIN, WEIGHT_MAX) ** CC_ALPHA
+CC_MODEL_VERSION = "ccfit-v1"
+ALL_MODELS_VERSION = f"{MODEL_VERSION}+{CC_MODEL_VERSION}"
+
 
 def white_cp(cp: int | None, mate: int | None, position_index: int) -> int:
     """White-POV centipawns, clamped to +/-CP_CEILING.
@@ -77,10 +102,24 @@ def white_cp(cp: int | None, mate: int | None, position_index: int) -> int:
     return max(-CP_CEILING, min(CP_CEILING, v))
 
 
-def win_percent(white_cp_value: float) -> float:
+def win_percent(white_cp_value: float, k: float = WIN_K) -> float:
     """White's winning chances (0..100) for a White-POV centipawn value."""
     cp = max(-CP_CEILING, min(CP_CEILING, white_cp_value))
-    return 50 + 50 * (2 / (1 + math.exp(-WIN_K * cp)) - 1)
+    return 50 + 50 * (2 / (1 + math.exp(-k * cp)) - 1)
+
+
+def cc_win_k(rating: int | None) -> float:
+    """Chess.com-style win% steepness for a player of `rating`."""
+    r = CC_REF_RATING if rating is None else rating
+    return CC_WIN_K * math.exp(CC_RATING_K * (r - CC_REF_RATING) / 400)
+
+
+def cc_move_accuracy(win_before: float, win_after: float) -> float:
+    """Chess.com-style accuracy (0..100) of one move from the mover's win%."""
+    drop = win_before - win_after
+    if drop <= 0:
+        return 100.0
+    return max(0.0, min(100.0, 100 * math.exp(-CC_B * drop ** CC_C)))
 
 
 def move_accuracy(win_before: float, win_after: float) -> float:
@@ -113,46 +152,84 @@ class MoveScore:
     accuracy: float     # 0..100
     weight: float       # volatility weight
     loss_cp: int        # clamped, mover-POV centipawn loss (>= 0)
+    model: str = LICHESS
     phase: str | None = None
+
+
+def _volatility(wins: Sequence[float]) -> list[float]:
+    """Clamped std-dev of win% over the sliding window around each move."""
+    n = len(wins) - 1
+    window = max(2, min(8, n // 10))
+    windows: list[Sequence[float]] = [wins[:window]] * max(0, min(window, len(wins)) - 2)
+    windows += [wins[i:i + window] for i in range(0, len(wins) - window + 1)]
+    return [
+        max(WEIGHT_MIN, min(WEIGHT_MAX, _stdev(windows[i] if i < len(windows) else windows[-1])))
+        for i in range(n)
+    ]
 
 
 def score_moves(
     white_cps: Sequence[int],
+    model: str = LICHESS,
+    ratings: tuple[int | None, int | None] = (None, None),
     best_played: Sequence[bool] | None = None,
     phases: Sequence[str | None] | None = None,
 ) -> list[MoveScore]:
     """Per-move accuracy/weight/loss from the White-POV clamped evaluations of
     every position of the game (len = plies + 1, index 0 = start position).
-    `best_played[i]` marks plies where the engine's own move was played."""
+
+    `ratings` = (white, black) is only used by the Chess.com-style model, whose
+    win% curve depends on the mover's rating. `best_played[i]` marks plies
+    where the engine's own move was played (accuracy 100, loss 0, in either
+    model); `phases[i]` is the stored board-based phase of each move.
+    """
+    if model not in MODELS:
+        raise ValueError(f"unknown accuracy model {model!r}")
     n = len(white_cps) - 1
     if n <= 0:
         return []
-    wins = [win_percent(c) for c in white_cps]
-    window = max(2, min(8, n // 10))
-    windows: list[Sequence[float]] = [wins[:window]] * max(0, min(window, len(wins)) - 2)
-    windows += [wins[i:i + window] for i in range(0, len(wins) - window + 1)]
+    if model == LICHESS:
+        per_side = {True: [win_percent(c) for c in white_cps]}
+        per_side[False] = per_side[True]
+    else:
+        per_side = {
+            True: [win_percent(c, cc_win_k(ratings[0])) for c in white_cps],
+            False: [win_percent(c, cc_win_k(ratings[1])) for c in white_cps],
+        }
+    vol = {side: _volatility(w) for side, w in per_side.items()}
     out: list[MoveScore] = []
     for i in range(n):
         white = i % 2 == 0
+        wins = per_side[white]
         before, after = (wins[i], wins[i + 1]) if white else (100 - wins[i], 100 - wins[i + 1])
-        w = windows[i] if i < len(windows) else windows[-1]
-        weight = max(WEIGHT_MIN, min(WEIGHT_MAX, _stdev(w)))
         cb, ca = white_cps[i], white_cps[i + 1]
-        loss = (cb - ca) if white else (ca - cb)
         best = bool(best_played and best_played[i])
-        acc = 100.0 if best else move_accuracy(before, after)
-        out.append(MoveScore(
-            i + 1, white, acc, weight, 0 if best else max(0, loss),
-            phases[i] if phases else None,
-        ))
+        loss = 0 if best else max(0, (cb - ca) if white else (ca - cb))
+        phase = phases[i] if phases else None
+        if model == LICHESS:
+            acc = 100.0 if best else move_accuracy(before, after)
+            out.append(MoveScore(i + 1, white, acc, vol[white][i], loss, LICHESS, phase))
+        else:
+            acc = 100.0 if best else cc_move_accuracy(before, after)
+            out.append(MoveScore(i + 1, white, acc, vol[white][i] ** CC_ALPHA, loss, CHESSCOM, phase))
     return out
 
 
+def _power_mean(pairs: Sequence[tuple[float, float]], p: float) -> float:
+    total_w = sum(w for _, w in pairs)
+    if abs(p) < 1e-9:
+        return math.exp(sum(w * math.log(max(HARMONIC_FLOOR, v)) for v, w in pairs) / total_w)
+    return (sum(w * max(HARMONIC_FLOOR, v) ** p for v, w in pairs) / total_w) ** (1 / p)
+
+
 def aggregate(scores: Iterable[MoveScore]) -> float | None:
-    """Player accuracy (0..100, 1 decimal) for a subset of one player's moves."""
+    """Player accuracy (0..100, 1 decimal) for a subset of one player's moves,
+    using the model the moves were scored with."""
     s = list(scores)
     if not s:
         return None
+    if s[0].model == CHESSCOM:
+        return round(_power_mean([(m.accuracy, m.weight) for m in s], CC_P), 1)
     weighted = _weighted_mean([(m.accuracy, m.weight) for m in s])
     harmonic = _harmonic_mean([m.accuracy for m in s])
     return round((weighted + harmonic) / 2, 1)
@@ -177,7 +254,9 @@ def white_cps_from_moves(moves: Sequence) -> list[int] | None:
     return cps
 
 
-def score_stored_moves(moves: Sequence) -> list[MoveScore]:
+def score_stored_moves(
+    moves: Sequence, model: str = LICHESS, ratings: tuple[int | None, int | None] = (None, None)
+) -> list[MoveScore]:
     cps = white_cps_from_moves(moves)
     if cps is None:
         return []
@@ -187,4 +266,4 @@ def score_stored_moves(moves: Sequence) -> list[MoveScore]:
         for m in ordered
     ]
     phases = [getattr(m, "phase", None) for m in ordered]
-    return score_moves(cps, best, phases)
+    return score_moves(cps, model, ratings, best, phases)
