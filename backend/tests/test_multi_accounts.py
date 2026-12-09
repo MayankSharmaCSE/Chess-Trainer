@@ -1,6 +1,9 @@
 """Multi-account isolation: per-account sync stats, filtered library,
 disconnect safety, legacy re-linking and account-scoped weakness queries.
 
+A user has at most one account per platform, so the two accounts here are
+one Chess.com account (MultiAcctA) and one Lichess account (MultiAcctB).
+
 Uses unique usernames/emails — the suite shares one SQLite file.
 """
 
@@ -65,12 +68,23 @@ def _mock_platform(monkeypatch):
         "fetch_chesscom_games",
         lambda username, max_games, c: list(ACCOUNT_GAMES[username]),
     )
+    monkeypatch.setattr(
+        routes_sync.lichess,
+        "validate_lichess_user",
+        lambda username, c: username if username in ACCOUNT_GAMES else None,
+    )
+    monkeypatch.setattr(
+        routes_sync.lichess,
+        "fetch_lichess_games",
+        lambda username, max_games, c: list(ACCOUNT_GAMES[username]),
+    )
 
 
 def _connect(client: TestClient, token: str, name: str) -> int:
+    platform = "lichess" if name == "MultiAcctB" else "chesscom"
     r = client.post(
         "/api/accounts/connect",
-        json={"platform": "chesscom", "username": name},
+        json={"platform": platform, "username": name},
         headers=_auth(token),
     )
     assert r.status_code == 201, r.text

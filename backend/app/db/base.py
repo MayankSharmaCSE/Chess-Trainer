@@ -1,9 +1,14 @@
 """SQLAlchemy engine/session/Base. SQLite by default, Postgres via DATABASE_URL."""
 
+import logging
+
 from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.core.config import DATABASE_URL
+
+
+logger = logging.getLogger(__name__)
 
 
 class Base(DeclarativeBase):
@@ -91,12 +96,59 @@ def add_missing_columns(bind: Engine | None = None) -> list[str]:
     return added
 
 
+ONE_ACCOUNT_PER_PLATFORM_INDEX = "uq_connected_accounts_user_platform"
+
+
+def enforce_one_account_per_platform(bind: Engine | None = None) -> list[dict]:
+    """Migration (idempotent): at most ONE connected account per user per platform.
+
+    Older databases allowed one user several accounts on the same platform.
+    For each (user_id, platform) with more than one row, the most recently
+    connected account is kept; the others are disconnected exactly like the
+    Disconnect button does it (their games stay in the user's library, with
+    account_id cleared). Then UNIQUE(user_id, platform) is added as a unique
+    index, which works on SQLite and Postgres. The same external username
+    may still be connected by any number of different users.
+    Returns the rows that were disconnected.
+    """
+    bind = bind or engine
+    if not inspect(bind).has_table("connected_accounts"):
+        return []
+    removed: list[dict] = []
+    with bind.begin() as conn:
+        dupes = conn.execute(text(
+            "SELECT user_id, platform FROM connected_accounts "
+            "GROUP BY user_id, platform HAVING COUNT(*) > 1"
+        )).all()
+        for user_id, platform in dupes:
+            rows = conn.execute(text(
+                "SELECT id, platform_username FROM connected_accounts "
+                "WHERE user_id = :u AND platform = :p ORDER BY created_at DESC, id DESC"
+            ), {"u": user_id, "p": platform}).all()
+            for acct_id, name in rows[1:]:
+                conn.execute(text("UPDATE games SET account_id = NULL WHERE account_id = :a"), {"a": acct_id})
+                conn.execute(text("DELETE FROM connected_accounts WHERE id = :a"), {"a": acct_id})
+                removed.append({"user_id": user_id, "platform": platform, "username": name,
+                                "kept": rows[0][1]})
+        conn.execute(text(
+            f"CREATE UNIQUE INDEX IF NOT EXISTS {ONE_ACCOUNT_PER_PLATFORM_INDEX} "
+            "ON connected_accounts (user_id, platform)"
+        ))
+    for r in removed:
+        logger.warning(
+            "One account per platform: user %s kept %s account %r, disconnected %r (games kept).",
+            r["user_id"], r["platform"], r["kept"], r["username"],
+        )
+    return removed
+
+
 def init_db() -> None:
     # Import models so tables are registered before create_all.
     from app.models import account, analysis, bot, endgame, game, opening, training, user  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
     add_missing_columns(engine)
+    enforce_one_account_per_platform(engine)
 
     from app.models.bot import Bot, DEFAULT_BOTS
 
