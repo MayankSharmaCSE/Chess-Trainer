@@ -122,6 +122,26 @@ export interface MoveAnalysis {
   eval_after_cp: number | null;
   mate_after: number | null;
   cp_loss: number;
+  /** Mover-POV expected points lost (0..1) — what the classification is based on. */
+  ep_loss?: number | null;
+  /** Search depth reached for the position before the move. */
+  depth?: number | null;
+  /** Board-based game phase of the move (backend services/phases). */
+  phase?: "Opening" | "Middlegame" | "Endgame" | null;
+  /** Brilliant detector checklist (backend services/brilliant.py), set when the move offered material. */
+  brilliant?: {
+    brilliant: boolean;
+    tier: string;
+    rating: number | null;
+    summary: string;
+    /** Reasons it IS Brilliant (empty when it is not). */
+    why?: string[];
+    /** Opponent takes the offer, player replies: is the player still down material? */
+    accepted_line?: { capture: string; reply: string | null; deficit: number } | null;
+    checks: { name: string; passed: boolean; detail: string }[];
+    sacrifice: { square: string; piece: string; net_cp: number; kind: string; takers: string[] } | null;
+    compensation: { accepted: boolean | null; line: string[]; kind: string } | null;
+  } | null;
   classification: string | null;
   is_user_move: boolean;
 }

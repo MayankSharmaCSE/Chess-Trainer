@@ -7,8 +7,13 @@ Platform = Literal["chesscom", "lichess"]
 
 
 class ConnectIn(BaseModel):
+    """Connect the AUTHENTICATED user's account; the user id always comes from
+    the token, never from the request body."""
+
     platform: Platform
     username: str = Field(min_length=2, max_length=64)
+    # True: swap out the account already connected on this platform (if any).
+    replace: bool = False
 
 
 class AccountOut(BaseModel):

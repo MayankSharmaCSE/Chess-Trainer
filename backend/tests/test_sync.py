@@ -75,14 +75,16 @@ def test_full_flow(client: TestClient, monkeypatch):
     account_id = r.json()["id"]
     assert r.json()["username"] == "FlowUser"
 
-    # unknown platform username
+    # unknown platform username (as a replace): 404, and the connected
+    # account must survive the failed replace untouched
     monkeypatch.setattr(routes_sync.chesscom, "validate_chesscom_user", lambda u, c: None)
     bad = client.post(
         "/api/accounts/connect",
-        json={"platform": "chesscom", "username": "no_such_user"},
+        json={"platform": "chesscom", "username": "no_such_user", "replace": True},
         headers=_auth(token),
     )
     assert bad.status_code == 404
+    assert [a["id"] for a in client.get("/api/accounts", headers=_auth(token)).json()] == [account_id]
     monkeypatch.setattr(
         routes_sync.chesscom, "validate_chesscom_user", lambda u, c: "FlowUser"
     )

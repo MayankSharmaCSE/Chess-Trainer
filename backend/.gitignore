@@ -4,5 +4,6 @@ __pycache__/
 *.pyc
 .env
 data.db
+data.db.bak*
 *.db
 .pytest_cache/

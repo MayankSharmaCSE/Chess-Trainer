@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -53,9 +54,46 @@ def _out(account: ConnectedAccount) -> AccountOut:
     )
 
 
+def _remove_account(db: Session, account: ConnectedAccount) -> None:
+    """Disconnect: the imported games are kept, unlinked from the account.
+
+    SQLite FK cascades are not enforced, so games are unlinked explicitly
+    (they must never resolve to a disconnected account).
+    """
+    db.query(Game).filter(Game.account_id == account.id).update(
+        {Game.account_id: None}, synchronize_session=False
+    )
+    db.delete(account)
+
+
+def _label(platform: str) -> str:
+    return "Chess.com" if platform == "chesscom" else "Lichess"
+
+
 @router.post("/accounts/connect", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
 def connect(body: ConnectIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Link a public Chess.com / Lichess username to the logged-in user.
+
+    Rules: one account per platform per user (UNIQUE(user_id, platform));
+    the same external username may be linked by any number of users, so
+    other users' links are never looked at here.
+    """
     username = body.username.strip()
+    label = _label(body.platform)
+    existing = (
+        db.query(ConnectedAccount)
+        .filter(ConnectedAccount.user_id == user.id, ConnectedAccount.platform == body.platform)
+        .first()
+    )
+    same = existing is not None and existing.platform_username_norm == username.lower()
+    if existing is not None and not same and not body.replace:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"You already have a {label} account connected ({existing.platform_username}). "
+                f"Disconnect it or replace it to connect a different {label} account."
+            ),
+        )
     try:
         with _client() as client:
             canonical = _validate(body.platform, username, client)
@@ -67,22 +105,18 @@ def connect(body: ConnectIn, db: Session = Depends(get_db), user: User = Depends
     if canonical is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"No {body.platform} user named '{username}'. Check the spelling.",
+            detail=f"No {label} user named '{username}'. Check the spelling.",
         )
     norm = canonical.lower()
-    account = (
-        db.query(ConnectedAccount)
-        .filter(
-            ConnectedAccount.user_id == user.id,
-            ConnectedAccount.platform == body.platform,
-            ConnectedAccount.platform_username_norm == norm,
-        )
-        .first()
-    )
-    if account:
-        account.platform_username = canonical
-        account.status = "connected"
+    if existing is not None and existing.platform_username_norm == norm:
+        # Reconnecting the account already linked: refresh it, no duplicate.
+        existing.platform_username = canonical
+        existing.status = "connected"
+        account = existing
     else:
+        if existing is not None:
+            _remove_account(db, existing)  # replace: only after the new name checked out
+            db.flush()
         account = ConnectedAccount(
             user_id=user.id,
             platform=body.platform,
@@ -90,7 +124,15 @@ def connect(body: ConnectIn, db: Session = Depends(get_db), user: User = Depends
             platform_username_norm=norm,
         )
         db.add(account)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # A concurrent request linked another account for this platform first.
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"You already have a {label} account connected. Refresh the page.",
+        )
     db.refresh(account)
     return _out(account)
 
@@ -115,12 +157,7 @@ def disconnect(account_id: int, db: Session = Depends(get_db), user: User = Depe
     )
     if account is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
-    # SQLite FK cascades are not enforced: unlink this account's games first
-    # (games are kept, but must never resolve to a disconnected account).
-    db.query(Game).filter(Game.account_id == account.id).update(
-        {Game.account_id: None}, synchronize_session=False
-    )
-    db.delete(account)  # imported games are kept
+    _remove_account(db, account)  # imported games are kept
     db.commit()
     return {"ok": True}
 

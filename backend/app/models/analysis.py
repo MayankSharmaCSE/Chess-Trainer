@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -36,6 +36,11 @@ class GameAnalysis(Base):
     progress_stage: Mapped[str] = mapped_column(String(16), default="queued")
     progress_ply: Mapped[int] = mapped_column(Integer, default=0)
     total_plies: Mapped[int] = mapped_column(Integer, default=0)
+    # Classification/accuracy method that produced the rows (services/classification
+    # METHOD) and the exact engine settings, so results are reproducible and an
+    # older-method analysis can be recognised and refreshed.
+    method: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    engine_settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -62,8 +67,15 @@ class MoveAnalysis(Base):
     mate_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eval_after_cp: Mapped[int | None] = mapped_column(Integer, nullable=True)
     mate_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Mover-POV loss on the clamped +/-1000 scale (0 when the engine move was played).
     cp_loss: Mapped[int] = mapped_column(Integer, default=0)
+    # Mover-POV expected points lost (0..1): what the classification is based on.
+    ep_loss: Mapped[float | None] = mapped_column(Float, nullable=True)
+    depth: Mapped[int | None] = mapped_column(Integer, nullable=True)  # depth reached for the position before
+    phase: Mapped[str | None] = mapped_column(String(16), nullable=True)  # Opening | Middlegame | Endgame
     classification: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Brilliant detector checklist (services/brilliant.py) for moves that offered material.
+    brilliant: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     is_user_move: Mapped[bool] = mapped_column(default=False)
 
 

@@ -24,6 +24,16 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", "stockfish").strip()
 ANALYSIS_DEFAULT_DEPTH = int(os.getenv("ANALYSIS_DEFAULT_DEPTH", "15"))
 ANALYSIS_MAX_DEPTH = 22
+# Game Review engine settings (see services/engine.py). One thread + a hash
+# cleared before every position = the same PGN always gives the same review.
+ANALYSIS_THREADS = int(os.getenv("ANALYSIS_THREADS", "1"))
+ANALYSIS_HASH_MB = int(os.getenv("ANALYSIS_HASH_MB", "64"))
+# Moves whose verdict hinges on the search (expected-points drop >= this, or a
+# forced mate appearing/disappearing) are re-searched at the verify depth.
+ANALYSIS_VERIFY_DEPTH = int(os.getenv("ANALYSIS_VERIFY_DEPTH", "20"))
+ANALYSIS_VERIFY_EP = float(os.getenv("ANALYSIS_VERIFY_EP", "0.05"))
+# Deterministic per-search safety cap (nodes); 0 disables it.
+ANALYSIS_MAX_NODES = int(os.getenv("ANALYSIS_MAX_NODES", "50000000"))
 
 # Opening Explorer: optional Lichess API token for the Lichess / masters
 # statistics panel (explorer.lichess.ovh requires one). Empty = that source is

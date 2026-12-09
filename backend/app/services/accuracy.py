@@ -21,8 +21,20 @@ Model (the open, published Lichess accuracy method):
      deviation of win% over a sliding window around it, so moves in sharp
      positions count more than shuffling in a dead-drawn or dead-lost one.
 
+  5. One consistency rule on top of the Lichess method: when the played move
+     IS the engine's best move its accuracy is 100. The before/after evals come
+     from two separate searches, so a drop after the engine's own move is
+     search-horizon noise (e.g. the next search finds a mate the previous one
+     had not reached), not an error by the player.
+
 The same per-move numbers and weights are used for whole-game and per-phase
 accuracy, for both colours, so White and Black go through identical maths.
+Phases come from the board (services/phases), stored per move.
+
+Limitations: this is the published Lichess model. Chess.com's CAPS2 accuracy
+is not published and weighs errors in already-decided positions differently,
+so the two sites can disagree by several points on the same game, most of all
+for the side that was winning for a long time.
 
 ACPL is also reported on the clamped scale (a mate is worth CP_CEILING, not
 100_000), which keeps it a meaningful average.
@@ -55,7 +67,7 @@ WEIGHT_MAX = 12.0
 # The harmonic mean is undefined for a 0% move; treat such moves as 1% in that
 # term only (the weighted mean still sees the real 0).
 HARMONIC_FLOOR = 1.0
-MODEL_VERSION = "winpct-v1"
+MODEL_VERSION = "winpct-v2"
 
 # Chess.com-style estimate. Fitted (5-fold cross-validated) against Chess.com's
 # published accuracies; see the module docstring.
@@ -141,6 +153,7 @@ class MoveScore:
     weight: float       # volatility weight
     loss_cp: int        # clamped, mover-POV centipawn loss (>= 0)
     model: str = LICHESS
+    phase: str | None = None
 
 
 def _volatility(wins: Sequence[float]) -> list[float]:
@@ -159,12 +172,16 @@ def score_moves(
     white_cps: Sequence[int],
     model: str = LICHESS,
     ratings: tuple[int | None, int | None] = (None, None),
+    best_played: Sequence[bool] | None = None,
+    phases: Sequence[str | None] | None = None,
 ) -> list[MoveScore]:
     """Per-move accuracy/weight/loss from the White-POV clamped evaluations of
     every position of the game (len = plies + 1, index 0 = start position).
 
     `ratings` = (white, black) is only used by the Chess.com-style model, whose
-    win% curve depends on the mover's rating.
+    win% curve depends on the mover's rating. `best_played[i]` marks plies
+    where the engine's own move was played (accuracy 100, loss 0, in either
+    model); `phases[i]` is the stored board-based phase of each move.
     """
     if model not in MODELS:
         raise ValueError(f"unknown accuracy model {model!r}")
@@ -186,12 +203,15 @@ def score_moves(
         wins = per_side[white]
         before, after = (wins[i], wins[i + 1]) if white else (100 - wins[i], 100 - wins[i + 1])
         cb, ca = white_cps[i], white_cps[i + 1]
-        loss = max(0, (cb - ca) if white else (ca - cb))
+        best = bool(best_played and best_played[i])
+        loss = 0 if best else max(0, (cb - ca) if white else (ca - cb))
+        phase = phases[i] if phases else None
         if model == LICHESS:
-            out.append(MoveScore(i + 1, white, move_accuracy(before, after), vol[white][i], loss))
+            acc = 100.0 if best else move_accuracy(before, after)
+            out.append(MoveScore(i + 1, white, acc, vol[white][i], loss, LICHESS, phase))
         else:
-            out.append(MoveScore(i + 1, white, cc_move_accuracy(before, after),
-                                 vol[white][i] ** CC_ALPHA, loss, CHESSCOM))
+            acc = 100.0 if best else cc_move_accuracy(before, after)
+            out.append(MoveScore(i + 1, white, acc, vol[white][i] ** CC_ALPHA, loss, CHESSCOM, phase))
     return out
 
 
@@ -238,4 +258,12 @@ def score_stored_moves(
     moves: Sequence, model: str = LICHESS, ratings: tuple[int | None, int | None] = (None, None)
 ) -> list[MoveScore]:
     cps = white_cps_from_moves(moves)
-    return score_moves(cps, model, ratings) if cps is not None else []
+    if cps is None:
+        return []
+    ordered = sorted(moves, key=lambda m: m.ply)
+    best = [
+        bool(getattr(m, "best_uci", None)) and getattr(m, "best_uci", None) == getattr(m, "played_uci", None)
+        for m in ordered
+    ]
+    phases = [getattr(m, "phase", None) for m in ordered]
+    return score_moves(cps, model, ratings, best, phases)

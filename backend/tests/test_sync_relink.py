@@ -128,9 +128,12 @@ def test_relink_never_moves_other_accounts_games(client: TestClient, monkeypatch
         "ShieldB": [_item("ShieldB", "s2", opponent="ShieldA")],
     }
     _mock_chesscom(monkeypatch, games)
+    # One account per platform: ShieldB is this user's Lichess account.
+    monkeypatch.setattr(routes_sync.lichess, "validate_lichess_user", lambda u, c: u if u in games else None)
+    monkeypatch.setattr(routes_sync.lichess, "fetch_lichess_games", lambda u, m, c: list(games[u]))
     uid, token = _signup(client, "shield_user", "shield_user@example.com")
     id_a = _connect(client, token, "ShieldA")
-    id_b = _connect(client, token, "ShieldB")
+    id_b = _connect(client, token, "ShieldB", platform="lichess")
     client.post(f"/api/accounts/{id_a}/sync", headers=_auth(token))
     # a NULL game played by a DIFFERENT username must not be claimed by A or B
     _seed_game(uid, None, "UnrelatedName", "u1")
@@ -154,8 +157,10 @@ def test_sync_status_no_games_and_failed_items(client: TestClient, monkeypatch):
     s1 = client.post(f"/api/accounts/{empty}/sync", headers=_auth(token)).json()
     assert s1["status"] == "no_games" and s1["imported"] == 0
 
-    broken = _connect(client, token, "BrokenUser")
-    s2 = client.post(f"/api/accounts/{broken}/sync", headers=_auth(token)).json()
+    # one Chess.com account per user: the broken account belongs to a second user
+    _, token2 = _signup(client, "status_user2", "status_user2@example.com")
+    broken = _connect(client, token2, "BrokenUser")
+    s2 = client.post(f"/api/accounts/{broken}/sync", headers=_auth(token2)).json()
     assert s2["status"] == "failed" and s2["failed"] == 1 and s2["imported"] == 0
 
     # second sync of a populated account reports up_to_date, not a fake success

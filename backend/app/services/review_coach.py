@@ -32,7 +32,7 @@ from app.services.explanations import explain_move, fmt_cp, ground_position, mis
 
 logger = logging.getLogger("chesslens.review_coach")
 
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2  # v2: Brilliant reasons from the detector are in the prompt
 IMPORTANT_CLASSES = {"BRILLIANT", "GREAT", "INACCURACY", "MISTAKE", "MISS", "BLUNDER"}
 NEGATIVE_CLASSES = {"INACCURACY", "MISTAKE", "MISS", "BLUNDER"}
 COACH_MAX_TOKENS = 600
@@ -140,6 +140,7 @@ def context_hash(move: MoveAnalysis, fen_before: str, fen_after: str) -> str:
             "ma": move.mate_after,
             "loss": move.cp_loss,
             "cls": move.classification,
+            "brl": (getattr(move, "brilliant", None) or {}).get("summary"),
         },
         sort_keys=True,
     )
@@ -228,6 +229,17 @@ def _parse_json_reply(text: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _brilliant_lines(move: MoveAnalysis) -> list[str]:
+    """The Brilliant detector's verdict, so the coach explains the real reason
+    (or says plainly that a material-winning best move is NOT a sacrifice)."""
+    b = getattr(move, "brilliant", None)
+    if not isinstance(b, dict) or not b.get("summary"):
+        return []
+    if b.get("brilliant"):
+        return ["WHY BRILLIANT (explain THIS sacrifice): " + "; ".join(b.get("why") or [b["summary"]])]
+    return ["SACRIFICE CHECK (this move is NOT a sacrifice; do not call it one): " + b["summary"]]
+
+
 def _coach_user_message(game: Game, move: MoveAnalysis, fen_before: str, fen_after: str) -> str:
     before, after = _evals(move)
     mover_white = move.ply % 2 == 1
@@ -244,6 +256,7 @@ def _coach_user_message(game: Game, move: MoveAnalysis, fen_before: str, fen_aft
         f"FEN AFTER: {fen_after}",
         f"PLAYED MOVE: {move.played_san} ({move.played_uci})",
         f"CLASSIFICATION: {move.classification or 'unclassified'}",
+        *_brilliant_lines(move),
         f"BEST ENGINE MOVE: {move.best_san or 'unknown'} ({move.best_uci or 'unknown'})",
         f"PRINCIPAL VARIATION: {' '.join(move.pv_sans or []) or 'none'}",
         f"EVAL BEFORE (White POV): {before}",
@@ -343,6 +356,7 @@ def _save_explanation(
 # ------------------------------------------------------------------ summary
 
 def _phase(ply: int) -> str:
+    """Fallback for analyses stored before per-move phases (services/phases)."""
     return "Opening" if ply <= 20 else "Middlegame" if ply <= 60 else "Endgame"
 
 
@@ -373,8 +387,8 @@ def compute_highlights(
     b_scores = [s for s in scores if not s.white]
     phases = {}
     for name in ("Opening", "Middlegame", "Endgame"):
-        w = [s for s in w_scores if _phase(s.ply) == name]
-        b = [s for s in b_scores if _phase(s.ply) == name]
+        w = [s for s in w_scores if (s.phase or _phase(s.ply)) == name]
+        b = [s for s in b_scores if (s.phase or _phase(s.ply)) == name]
         phases[name] = {"white_accuracy": accuracy.aggregate(w), "black_accuracy": accuracy.aggregate(b),
                         "white_moves": len(w), "black_moves": len(b)}
     # Chess.com-style estimate (see services/accuracy): same evals, other model.
