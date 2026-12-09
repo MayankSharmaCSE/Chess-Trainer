@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.models.analysis import GameAnalysis, MoveAnalysis
 from app.models.game import Game
+from app.services.ownership import personal_condition
 from app.schemas.weaknesses import EvidenceGame, OpeningStat, PhaseBucket, WeaknessReport
 
 MIN_GAMES_FOR_PATTERNS = 3
@@ -68,7 +69,7 @@ def get_weakness_report(
         .filter(
             GameAnalysis.user_id == user_id,
             GameAnalysis.status == "done",
-            Game.user_id == user_id,
+            personal_condition(user_id),  # never uploads / disconnected accounts
         )
     )
     if account_id is not None:
@@ -95,7 +96,7 @@ def get_weakness_report(
 
     analysis_ids = [a.id for a in analyses]
     analyzed_game_ids = [a.game_id for a in analyses]
-    games = db.query(Game).filter(Game.id.in_(analyzed_game_ids), Game.user_id == user_id).all()
+    games = db.query(Game).filter(Game.id.in_(analyzed_game_ids), personal_condition(user_id)).all()
     game_by_id = {g.id: g for g in games}
 
     user_moves = (

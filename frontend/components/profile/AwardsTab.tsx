@@ -85,7 +85,7 @@ export default function AwardsTab() {
               key={achievement.id}
               className={`relative flex flex-col overflow-hidden rounded-2xl border p-4 transition ${
                 unlockedNow
-                  ? "border-slate-700 bg-[#111A2E] hover:border-slate-600"
+                  ? "border-slate-700 bg-[#222222] hover:border-slate-600"
                   : "border-slate-800/80 bg-[#0E1524]"
               }`}
             >

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, platformLabel, type ConnectedAccount, ApiError } from "@/lib/bff";
+import { useLibrary } from "@/components/shell/LibraryProvider";
 
 interface SyncResult {
   imported: number;
@@ -26,7 +27,7 @@ function syncBadge(a: ConnectedAccount, syncingId: number | null) {
 }
 
 const INPUT_CLS =
-  "w-full rounded-[10px] border border-slate-700 bg-[#111A2E] px-3.5 py-2.5 text-[15px] placeholder:text-slate-500 hover:border-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300";
+  "w-full rounded-[10px] border border-slate-700 bg-[#222222] px-3.5 py-2.5 text-[15px] placeholder:text-slate-500 hover:border-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300";
 const PRIMARY_CLS =
   "shrink-0 rounded-[10px] bg-emerald-500 px-5 py-2.5 text-[15px] font-bold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-60";
 const SECONDARY_CLS =
@@ -38,6 +39,7 @@ const SECONDARY_CLS =
  * scopes to the authenticated user, so every user sees only their own links.
  */
 export default function ConnectClient() {
+  const { reloadAccounts } = useLibrary(); // keep the sidebar/header account list in step
   const [accounts, setAccounts] = useState<ConnectedAccount[]>([]);
   const [drafts, setDrafts] = useState<Record<Platform, string>>({ chesscom: "", lichess: "" });
   const [replacing, setReplacing] = useState<Platform | null>(null);
@@ -46,6 +48,7 @@ export default function ConnectClient() {
   const [syncingId, setSyncingId] = useState<number | null>(null);
 
   async function load() {
+    void reloadAccounts();
     try {
       setAccounts(await api<ConnectedAccount[]>("accounts"));
     } catch (e) {
@@ -170,7 +173,7 @@ export default function ConnectClient() {
           const a = accounts.find((x) => x.platform === platform);
           const label = platformLabel(platform);
           return (
-            <li key={platform} className="rounded-[18px] border border-slate-700 bg-[#111A2E] p-5 sm:p-6">
+            <li key={platform} className="rounded-[18px] border border-slate-700 bg-[#222222] p-5 sm:p-6">
               <h2 className="font-semibold">{label}</h2>
               {!a ? (
                 <>

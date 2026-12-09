@@ -148,20 +148,27 @@ def test_disconnect_unlinks_games_but_keeps_them(client: TestClient, monkeypatch
     only_a = client.get(f"/api/games?account_id={id_a}", headers=_auth(token)).json()
     assert only_a["total"] == 2
 
-    # B's games are kept (unfiltered) but no longer resolve to a dead account
+    # B's games leave My Games: the library shows only live accounts' games
     allpage = client.get("/api/games?limit=50", headers=_auth(token)).json()
-    assert allpage["total"] == 4
-    orphans = [g for g in allpage["games"] if g["account_id"] is None]
-    assert {g["white_username"] for g in orphans} == {"MultiAcctB"}
+    assert allpage["total"] == 2
+    assert all(g["account_id"] == id_a for g in allpage["games"])
 
     # filtering by the disconnected account now 404s
     assert client.get(f"/api/games?account_id={id_b}", headers=_auth(token)).status_code == 404
 
+    # ...but the rows (and any analysis) are kept, unlinked, not deleted
     db = SessionLocal()
     try:
         assert db.query(Game).filter(Game.account_id == id_b).count() == 0
+        kept = db.query(Game).filter(Game.white_username == "MultiAcctB", Game.account_id.is_(None)).count()
+        assert kept == 2
     finally:
         db.close()
+
+    # reconnecting the same username brings them back
+    id_b2 = _connect(client, token, "MultiAcctB")
+    client.post(f"/api/accounts/{id_b2}/sync", headers=_auth(token))
+    assert client.get("/api/games?limit=50", headers=_auth(token)).json()["total"] == 4
 
 
 def test_resync_relinks_legacy_null_account_games(client: TestClient, monkeypatch):

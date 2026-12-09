@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 
 import httpx
 
+from app.services.ownership import plays_in
+
 API = "https://lichess.org"
 HEADERS = {
     "User-Agent": "ChessLens/0.1 (chess training app)",
@@ -72,7 +74,10 @@ def fetch_lichess_games(
     client: httpx.Client,
     since_ms: int | None = None,
 ) -> list[dict]:
-    """Most-recent-first NDJSON export (lichess sorts dateDesc by default)."""
+    """Most-recent-first NDJSON export (lichess sorts dateDesc by default).
+
+    Only games where ``username`` is white or black are returned.
+    """
     params = {"max": max_games, "pgnInJson": "true", "opening": "true"}
     if since_ms:
         params["since"] = since_ms
@@ -83,7 +88,9 @@ def fetch_lichess_games(
         if not line or len(out) >= max_games:
             continue
         try:
-            out.append(_normalize(json.loads(line)))
+            item = _normalize(json.loads(line))
         except (json.JSONDecodeError, AttributeError):
             continue
+        if plays_in(item, username):  # ownership: only this user's games
+            out.append(item)
     return out

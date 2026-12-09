@@ -4,6 +4,39 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * App theme: charcoal surfaces + golden accent.
+ * `ct-*` colours are the design tokens (bg-ct-card, text-ct-muted, ...).
+ * The slate scale is remapped to neutral greys so the many existing
+ * `slate-*` utilities lose their blue tint and match the charcoal theme
+ * without editing every page.
+ */
+@theme {
+    --color-ct-bg: #151515;
+    --color-ct-sidebar: #111111;
+    --color-ct-card: #222222;
+    --color-ct-surface: #292929;
+    --color-ct-border: #383838;
+    --color-ct-text: #FFFFFF;
+    --color-ct-muted: #A3A3A3;
+    --color-ct-gold: #F5B82E;
+    --color-ct-gold-hover: #FFC94D;
+    --color-ct-success: #28C76F;
+    --color-ct-error: #EA5455;
+
+    --color-slate-50: oklch(98.5% 0 0);
+    --color-slate-100: oklch(97% 0 0);
+    --color-slate-200: oklch(92.2% 0 0);
+    --color-slate-300: oklch(87% 0 0);
+    --color-slate-400: oklch(70.8% 0 0);
+    --color-slate-500: oklch(55.6% 0 0);
+    --color-slate-600: oklch(43.9% 0 0);
+    --color-slate-700: oklch(34% 0 0);
+    --color-slate-800: oklch(26.9% 0 0);
+    --color-slate-900: oklch(20.5% 0 0);
+    --color-slate-950: oklch(14.5% 0 0);
+}
+
 @theme inline {
     --font-heading: var(--font-archivo), system-ui, sans-serif;
     --font-sans: var(--font-archivo), system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -83,39 +116,39 @@
 }
 
 .dark {
-    /* ChessLens dark palette (slate night + emerald accent). */
+    /* ChessLens dark palette (charcoal + golden accent). */
     color-scheme: dark;
-    --background: #0B1120;
-    --foreground: #F1F5F9;
-    --card: #111A2E;
-    --card-foreground: #F1F5F9;
-    --popover: #111A2E;
-    --popover-foreground: #F1F5F9;
-    --primary: #10B981;
-    --primary-foreground: #04130D;
-    --secondary: #1E293B;
-    --secondary-foreground: #F1F5F9;
-    --muted: #1E293B;
-    --muted-foreground: #94A3B8;
-    --accent: #1E293B;
-    --accent-foreground: #F1F5F9;
-    --destructive: #F87171;
-    --border: rgb(148 163 184 / 0.18);
-    --input: rgb(148 163 184 / 0.22);
-    --ring: #34D399;
+    --background: #151515;
+    --foreground: #FFFFFF;
+    --card: #222222;
+    --card-foreground: #FFFFFF;
+    --popover: #222222;
+    --popover-foreground: #FFFFFF;
+    --primary: #F5B82E;
+    --primary-foreground: #151515;
+    --secondary: #292929;
+    --secondary-foreground: #FFFFFF;
+    --muted: #292929;
+    --muted-foreground: #A3A3A3;
+    --accent: #292929;
+    --accent-foreground: #FFFFFF;
+    --destructive: #EA5455;
+    --border: #383838;
+    --input: #383838;
+    --ring: #F5B82E;
     --chart-1: #34D399;
     --chart-2: #A78BFA;
     --chart-3: #38BDF8;
     --chart-4: #FBBF24;
     --chart-5: #FB7185;
-    --sidebar: #0D1424;
-    --sidebar-foreground: #F1F5F9;
-    --sidebar-primary: #10B981;
-    --sidebar-primary-foreground: #04130D;
-    --sidebar-accent: #1E293B;
-    --sidebar-accent-foreground: #F1F5F9;
-    --sidebar-border: rgb(148 163 184 / 0.18);
-    --sidebar-ring: #34D399;
+    --sidebar: #111111;
+    --sidebar-foreground: #FFFFFF;
+    --sidebar-primary: #F5B82E;
+    --sidebar-primary-foreground: #151515;
+    --sidebar-accent: #292929;
+    --sidebar-accent-foreground: #FFFFFF;
+    --sidebar-border: #383838;
+    --sidebar-ring: #F5B82E;
 }
 
 @layer base {

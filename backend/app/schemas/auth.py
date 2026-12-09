@@ -19,8 +19,14 @@ class UserOut(BaseModel):
     username: str
     email: str
     created_at: datetime
+    avatar_url: str | None = None  # data:image/...;base64 profile picture
 
     model_config = {"from_attributes": True}
+
+
+class AvatarIn(BaseModel):
+    # data:image/(png|jpeg|webp);base64,... — validated in the route.
+    image: str = Field(min_length=32, max_length=400_000)
 
 
 class TokenOut(BaseModel):

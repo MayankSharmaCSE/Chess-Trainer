@@ -59,13 +59,22 @@ export default function GameReviewHeader({
               {resultLabel(game.user_result)}
             </span>
           </p>
+          {game.platform === "upload" && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-sky-400/30 bg-sky-400/10 px-2 py-1 text-[11px] font-semibold text-sky-200">
+              Manual PGN upload · analysed separately, not part of My Games
+            </p>
+          )}
           <p className="mt-1 text-xs text-[#A39F97]">
             {platformLabel(game.platform)}
             {game.played_at ? ` · ${new Date(game.played_at).toLocaleDateString()}` : ""}
             {game.time_control ? ` · ${game.time_control}` : ""}
             {game.rated ? " · Rated" : ""}
             {game.opening_name ? ` · ${game.opening_name}` : ""}
-            {game.user_color ? ` · You played ${game.user_color}` : ""}
+            {game.user_color
+              ? game.platform === "upload"
+                ? ` · Reviewed from ${game.user_color}'s side`
+                : ` · You played ${game.user_color}`
+              : ""}
           </p>
           {game.pgn && <OpeningTheoryStrip pgn={game.pgn} userColor={game.user_color} />}
         </div>

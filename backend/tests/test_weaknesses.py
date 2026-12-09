@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.db.base import SessionLocal
 from app.models.analysis import GameAnalysis, MoveAnalysis
 from app.models.game import Game
+from tests._ownership import own_games
 
 
 def _signup(client: TestClient, username: str, email: str) -> tuple:
@@ -61,6 +62,7 @@ def _seed_report(user_id: int) -> dict:
             _move(g2.id, a2.id, 71, "BLUNDER"),
             _move(g3.id, a3.id, 10, None),
         ])
+        own_games(db, user_id)
         db.commit()
         return {"g1": g1.id, "g2": g2.id, "g3": g3.id}
     finally:
@@ -126,6 +128,7 @@ def test_weaknesses_insufficient_and_isolation(client: TestClient):
         db.add(g2)
         db.flush()
         db.add(GameAnalysis(game_id=g2.id, user_id=user_id, status="pending", depth=12))
+        own_games(db, user_id)
         db.commit()
     finally:
         db.close()
@@ -171,6 +174,7 @@ def _seed_dated(user_id: int, prefix: str) -> dict:
             db.flush()
             db.add(_move(g.id, a.id, ply, cls))
             ids[ext.split("-")[-1]] = g.id
+        own_games(db, user_id)
         db.commit()
         return ids
     finally:
@@ -224,6 +228,7 @@ def test_weakness_games_lists_analyzed_newest_first(client: TestClient):
     try:
         db.add(Game(user_id=user_id, platform="chesscom", external_id="games-unanalyzed",
                     pgn="1. e4 e5", played_at=datetime(2024, 4, 1, tzinfo=timezone.utc)))
+        own_games(db, user_id)
         db.commit()
     finally:
         db.close()

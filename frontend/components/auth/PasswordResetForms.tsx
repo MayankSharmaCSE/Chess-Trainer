@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 const inputCls = (invalid: boolean) =>
-  `w-full rounded-[10px] border bg-[#111A2E] px-3.5 py-2.5 text-[15px] text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 ${
+  `w-full rounded-[10px] border bg-[#222222] px-3.5 py-2.5 text-[15px] text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300 ${
     invalid ? "border-[#C8372D]" : "border-slate-700 hover:border-slate-600"
   }`;
 

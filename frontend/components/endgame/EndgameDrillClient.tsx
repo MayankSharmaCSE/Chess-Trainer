@@ -295,7 +295,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
   if (unauth) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16">
-        <div className="eg-pop rounded-3xl border border-slate-800 bg-[#111A2E] p-8 text-center">
+        <div className="eg-pop rounded-3xl border border-slate-800 bg-[#222222] p-8 text-center">
           <h2 className="font-display text-xl font-bold text-white">Sign in to play</h2>
           <p className="mt-2 text-sm text-slate-300">Drills save your progress to your account.</p>
           <Link href="/login" className="mt-5 inline-block rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400">Log in</Link>
@@ -319,7 +319,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
   if (drill.locked && !attempt) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16">
-        <div className="eg-pop rounded-3xl border border-slate-800 bg-[#111A2E] p-8 text-center">
+        <div className="eg-pop rounded-3xl border border-slate-800 bg-[#222222] p-8 text-center">
           <span className="text-4xl text-slate-500"><Icon d={I_FLAG} size={40} /></span>
           <h2 className="mt-3 font-display text-xl font-bold text-white">Drill locked</h2>
           <p className="mt-2 text-sm text-slate-300">Complete the previous drill in this category to unlock “{drill.title}”.</p>
@@ -355,7 +355,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
 
       {/* Session bar */}
       {session && (
-        <div className="eg-fade-up mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-[#111A2E]/90 px-4 py-3 shadow-lg">
+        <div className="eg-fade-up mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-[#222222]/90 px-4 py-3 shadow-lg">
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${accent.chip}`}>
             <Icon d={I_SESSION} size={12} /> Session
           </span>
@@ -384,7 +384,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
       <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* ===================== LEFT PANEL ===================== */}
         <aside className="order-2 flex flex-col gap-4 lg:order-none lg:col-span-3">
-          <div className={`rounded-2xl border border-slate-800 bg-gradient-to-br ${accent.gradient} to-[#111A2E] p-4 shadow-lg`}>
+          <div className={`rounded-2xl border border-slate-800 bg-gradient-to-br ${accent.gradient} to-[#222222] p-4 shadow-lg`}>
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${accent.chip}`}>
                 {drill.category_title}{drill.generated ? "" : ` · ${drill.level}`}
@@ -403,7 +403,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
           </div>
 
           {/* Objective */}
-          <div className="rounded-2xl border border-slate-800 bg-[#111A2E]/90 p-4 shadow-lg">
+          <div className="rounded-2xl border border-slate-800 bg-[#222222]/90 p-4 shadow-lg">
             <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
               <Icon d={I_TARGET} size={14} /> Objective
             </h2>
@@ -458,7 +458,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
           </div>
 
           {/* Instructions */}
-          <div className="rounded-2xl border border-slate-800 bg-[#111A2E]/90 p-4 shadow-lg">
+          <div className="rounded-2xl border border-slate-800 bg-[#222222]/90 p-4 shadow-lg">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">How to play</h2>
             <ol className="mt-2 space-y-2">
               {drill.instructions.map((ins, i) => (
@@ -483,7 +483,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
         <main className="order-1 lg:order-none lg:col-span-6">
           <div className="mx-auto w-full max-w-[620px]">
             {/* Opponent bar */}
-            <div className="mb-2 flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A2E]/90 px-4 py-2.5 shadow-md">
+            <div className="mb-2 flex items-center justify-between rounded-xl border border-slate-800 bg-[#222222]/90 px-4 py-2.5 shadow-md">
               <div className="flex items-center gap-3">
                 <span className="font-chesspieces grid h-9 w-9 place-items-center rounded-xl border border-slate-700 bg-slate-800 text-2xl text-slate-300">♚</span>
                 <div>
@@ -524,7 +524,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
                 {/* Promotion picker overlay */}
                 {pendingPromo && (
                   <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-slate-950/80 backdrop-blur-sm">
-                    <div className="eg-pop rounded-2xl border border-slate-700 bg-[#111A2E] p-4 text-center shadow-2xl">
+                    <div className="eg-pop rounded-2xl border border-slate-700 bg-[#222222] p-4 text-center shadow-2xl">
                       <p className="text-sm font-bold text-white">Promote to</p>
                       <div className="mt-3 flex gap-2">
                         {PROMO_PIECES.filter((p) => pendingPromo.options.includes(`${pendingPromo.from}${pendingPromo.to}${p.suffix}`)).map((p) => (
@@ -553,7 +553,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
             </div>
 
             {/* Player bar */}
-            <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A2E]/90 px-4 py-2.5 shadow-md">
+            <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-800 bg-[#222222]/90 px-4 py-2.5 shadow-md">
               <div className="flex items-center gap-3">
                 <span className="grid h-9 w-9 place-items-center rounded-xl border border-slate-700 bg-slate-800 text-sm font-bold text-sky-400">You</span>
                 <div>
@@ -616,7 +616,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
           <div className={`rounded-2xl border p-4 shadow-lg ${
             a?.status === "completed" ? "border-emerald-500/40 bg-emerald-950/30"
             : a?.status === "failed" ? "border-rose-500/40 bg-rose-950/30"
-            : "border-slate-800 bg-[#111A2E]/90"
+            : "border-slate-800 bg-[#222222]/90"
           }`}>
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Status</h2>
             <p className={`mt-1.5 flex items-center gap-2 text-sm font-bold ${
@@ -665,7 +665,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
           )}
 
           {/* Move history */}
-          <div className="flex min-h-[180px] flex-1 flex-col rounded-2xl border border-slate-800 bg-[#111A2E]/90 p-4 shadow-lg">
+          <div className="flex min-h-[180px] flex-1 flex-col rounded-2xl border border-slate-800 bg-[#222222]/90 p-4 shadow-lg">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Move history</h2>
               <span className="text-xs text-slate-500">{a ? Math.ceil(a.moves.length / 2) : 0} moves</span>
@@ -693,7 +693,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
           </div>
 
           {/* Hints */}
-          <div className="rounded-2xl border border-slate-800 bg-[#111A2E]/90 p-4 shadow-lg">
+          <div className="rounded-2xl border border-slate-800 bg-[#222222]/90 p-4 shadow-lg">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                 <Icon d={I_HINT} size={14} /> Hints
@@ -739,7 +739,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
           </div>
 
           {/* Theory */}
-          <div className="rounded-2xl border border-slate-800 bg-[#111A2E]/60 p-4">
+          <div className="rounded-2xl border border-slate-800 bg-[#222222]/60 p-4">
             <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Theory</h2>
             <p className="mt-1.5 text-[11px] italic leading-relaxed text-slate-400">{drill.theory}</p>
           </div>
@@ -749,7 +749,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
       {/* ===================== SOLUTION REPLAY MODAL ===================== */}
       {showSolutionReplay && reveal && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-          <div className="eg-pop eg-scroll max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-slate-700 bg-[#0D1424] p-4 shadow-2xl">
+          <div className="eg-pop eg-scroll max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-slate-700 bg-[#1A1A1A] p-4 shadow-2xl">
             <SolutionViewer
               startFen={reveal.start_fen ?? a?.fen ?? drill.fen}
               moves={reveal.solution}
@@ -768,7 +768,7 @@ export default function EndgameDrillClient({ drillId }: { drillId: string }) {
       {/* ===================== COMPLETION MODAL ===================== */}
       {showComplete && a?.status === "completed" && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-          <div className="eg-pop relative w-full max-w-md overflow-hidden rounded-3xl border border-emerald-500/30 bg-[#111A2E] p-7 text-center shadow-2xl">
+          <div className="eg-pop relative w-full max-w-md overflow-hidden rounded-3xl border border-emerald-500/30 bg-[#222222] p-7 text-center shadow-2xl">
             <div className="eg-glow pointer-events-none absolute -top-20 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-emerald-500/20 blur-3xl" aria-hidden="true" />
             <div className="relative">
               <span className="text-5xl">🏆</span>

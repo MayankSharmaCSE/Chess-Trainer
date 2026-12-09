@@ -37,6 +37,7 @@ class SyncOut(BaseModel):
     status: str = "synced"  # synced | up_to_date | no_games | failed
     failed: int = 0  # platform items without a usable PGN / external id
     relinked: int = 0  # legacy/orphaned games re-attached to this account
+    rejected: int = 0  # fetched games the connected username did not play (never stored)
 
 
 class GameSummaryOut(BaseModel):
@@ -55,6 +56,14 @@ class GameSummaryOut(BaseModel):
     rated: bool | None
     opening_name: str | None
     played_at: datetime | None
+    # Library extras (computed; nothing is analysed to produce them).
+    time_class: str | None = None          # bullet | blitz | rapid | classical | daily
+    move_count: int | None = None          # full moves
+    analysis_status: str | None = None     # None (never analysed) | pending | done | failed
+    accuracy: float | None = None          # the user's accuracy, when analysed
+    blunders: int | None = None            # the user's own moves only
+    mistakes: int | None = None            # includes Misses
+    inaccuracies: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -62,6 +71,8 @@ class GameSummaryOut(BaseModel):
 class GamesPage(BaseModel):
     games: list[GameSummaryOut]
     total: int
+    # Distinct opening names in the current account/platform scope (filter options).
+    openings: list[str] = []
 
 
 class GameDetailOut(GameSummaryOut):

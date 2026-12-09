@@ -11,7 +11,7 @@ export default function AuthCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="w-full rounded-[18px] border border-slate-700 bg-[#111A2E] p-6 sm:p-8">
+    <div className="w-full rounded-[18px] border border-slate-700 bg-[#222222] p-6 sm:p-8">
       <Logo />
       <h1 className="mt-6 font-display text-[1.7rem] font-extrabold leading-tight tracking-[-0.01em]">
         {title}

@@ -126,9 +126,9 @@ def test_replace_swaps_the_account_in_one_step(client, platforms):
     r = _connect(client, a, "chesscom", "OtherChess", replace=True)
     assert r.status_code == 201 and r.json()["username"] == "OtherChess"
     assert list(_accounts(client, a)) == ["chesscom"]
-    # Imported games of the replaced account stay in the library.
+    # The replaced account's games leave the library (kept, unlinked, in the DB).
     games = client.get("/api/games", headers=_h(a)).json()
-    assert games["total"] == 1 and games["games"][0]["account_id"] is None
+    assert games["total"] == 0
     # A failed replace (unknown name) keeps the current account.
     assert _connect(client, a, "chesscom", "NoSuchName", replace=True).status_code == 404
     assert _accounts(client, a)["chesscom"]["username"] == "OtherChess"

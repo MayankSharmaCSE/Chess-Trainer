@@ -70,7 +70,7 @@ function PostCard({
   }
 
   return (
-    <article className="rounded-2xl border border-slate-800 bg-[#111A2E] p-4 sm:p-5">
+    <article className="rounded-2xl border border-slate-800 bg-[#222222] p-4 sm:p-5">
       <header className="flex items-center gap-3">
         <Avatar name={author} size="sm" />
         <div className="min-w-0 flex-1">
@@ -136,7 +136,7 @@ function PostCard({
           placeholder="Write a comment…"
           maxLength={200}
           aria-label="Write a comment"
-          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#0D1424] px-2.5 py-1.5 text-[11px] text-slate-200 placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#1A1A1A] px-2.5 py-1.5 text-[11px] text-slate-200 placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
         />
         <button
           type="submit"
@@ -254,7 +254,7 @@ export default function PostsTab() {
               maxLength={MAX_LENGTH}
               placeholder="Share an achievement, a game or a training insight…"
               aria-label="Post text"
-              className="w-full resize-none rounded-xl border border-slate-700 bg-[#0D1424] px-3 py-2.5 text-xs leading-relaxed text-slate-200 placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
+              className="w-full resize-none rounded-xl border border-slate-700 bg-[#1A1A1A] px-3 py-2.5 text-xs leading-relaxed text-slate-200 placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <label className="flex min-w-0 items-center gap-2 text-[10px] font-semibold text-slate-500">
@@ -262,7 +262,7 @@ export default function PostsTab() {
                 <select
                   value={attachmentValue}
                   onChange={(event) => setAttachmentValue(event.target.value)}
-                  className="max-w-[240px] rounded-lg border border-slate-700 bg-[#0D1424] px-2 py-1.5 text-[11px] text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+                  className="max-w-[240px] rounded-lg border border-slate-700 bg-[#1A1A1A] px-2 py-1.5 text-[11px] text-slate-200 focus:border-emerald-500/60 focus:outline-none"
                 >
                   <option value="">Nothing</option>
                   {shareableAchievements.length > 0 && (

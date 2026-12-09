@@ -102,14 +102,25 @@ export interface RatingPoint {
   id: number;
   gameId: number;
   playedAt: string | null;
+  /** The user's own rating as recorded by the platform in this game. */
   rating: number;
   result: string | null;
   opponent: string | null;
+  platform: string;
 }
 
-export function ratingPoints(games: GameSummary[], speed: Speed): RatingPoint[] {
+/**
+ * The user's rating history for one time control: one point per rated game,
+ * using the rating the platform recorded for the user in that game (no
+ * estimates, no interpolation). Strictly chronological: games without a
+ * date cannot be placed and are left out; ties keep import order (id).
+ * Pass `platform` to keep Chess.com and Lichess (separate rating pools)
+ * from being mixed into one line.
+ */
+export function ratingPoints(games: GameSummary[], speed: Speed, platform?: string): RatingPoint[] {
   return games
     .filter((game) => classifyTimeControl(game.time_control) === speed)
+    .filter((game) => platform == null || game.platform === platform)
     .map((game) => ({
       id: game.id,
       gameId: game.id,
@@ -117,9 +128,13 @@ export function ratingPoints(games: GameSummary[], speed: Speed): RatingPoint[] 
       rating: userRating(game),
       result: game.user_result,
       opponent: game.opponent,
+      platform: game.platform,
     }))
-    .filter((point): point is RatingPoint => point.rating != null)
-    .sort((a, b) => Date.parse(a.playedAt ?? "") - Date.parse(b.playedAt ?? ""));
+    .filter(
+      (point): point is RatingPoint =>
+        point.rating != null && point.playedAt != null && Number.isFinite(Date.parse(point.playedAt))
+    )
+    .sort((a, b) => Date.parse(a.playedAt!) - Date.parse(b.playedAt!) || a.id - b.id);
 }
 
 export interface RatingStat {

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -22,6 +22,13 @@ class User(Base):
     # Bumped on password reset. Every session token carries the version it was
     # issued under; a mismatch means "signed out". NULL (older rows) == 0.
     session_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Profile picture as a small data URL (the client resizes it to 256px
+    # before upload). NULL = initials avatar.
+    avatar_data: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    @property
+    def avatar_url(self) -> str | None:
+        return self.avatar_data
 
 
 class PasswordResetToken(Base):

@@ -46,7 +46,7 @@ export default function ClubsTab() {
 
       <div className="grid gap-3 sm:grid-cols-2">
         {DEMO_CLUBS.map((club) => (
-          <article key={club.id} className="flex flex-col rounded-2xl border border-slate-800 bg-[#111A2E] p-4 transition hover:border-slate-700">
+          <article key={club.id} className="flex flex-col rounded-2xl border border-slate-800 bg-[#222222] p-4 transition hover:border-slate-700">
             <div className="flex items-start gap-3">
               <span
                 className={`grid h-12 w-12 flex-none place-items-center rounded-xl border font-display text-sm font-extrabold tracking-wide ${TONE_TILE[club.tone]}`}
