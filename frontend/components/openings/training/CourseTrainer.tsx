@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import InteractiveBoard from "@/components/arena/InteractiveBoard";
 import BackButton from "@/components/nav/BackButton";
 import { ApiError } from "@/lib/bff";
-import { inCheck, openingsApi, type Arrow, type CourseDetail, type SquareMark } from "@/lib/openings";
+import { CATEGORY_LABEL, inCheck, openingsApi, type Arrow, type CourseDetail, type SquareMark } from "@/lib/openings";
 import { Icon, I, MoveList, ErrorLine, Spinner } from "../ui";
 import { DifficultyPill, ProgressBar, SideBadge, StyleScales } from "./shared";
 import LearnMode from "./LearnMode";
 import DrillMode from "./DrillMode";
 import VariationsMode from "./VariationsMode";
+import MemoryMode from "./MemoryMode";
+import CourseOverview from "./CourseOverview";
+import { useTrainerPrefs } from "./Coach";
 import "../openings.css";
 
 /** What a mode wants the board to show. */
@@ -18,6 +21,8 @@ export interface BoardSpec {
   fen: string;
   lastMove?: [string, string] | null;
   interactive?: boolean;
+  /** Either colour may move (Play every move myself, variation explorer). */
+  free?: boolean;
   onMove?: (from: string, to: string) => void;
   arrows?: Arrow[];
   squares?: SquareMark[];
@@ -32,20 +37,38 @@ export interface BoardSpec {
 
 export type RenderShell = (board: BoardSpec, panel: ReactNode) => ReactNode;
 
-export type Mode = "learn" | "practice" | "arena" | "streak" | "variations";
-const MODES: { id: Mode; label: string }[] = [
-  { id: "learn", label: "Learn" },
-  { id: "practice", label: "Practice" },
-  { id: "arena", label: "Arena" },
-  { id: "streak", label: "Streak" },
-  { id: "variations", label: "Variations" },
+export type Mode = "overview" | "learn" | "practice" | "memory" | "review" | "variations" | "arena" | "streak";
+const MODES: { id: Mode; label: string; title: string }[] = [
+  { id: "overview", label: "Overview", title: "What the opening is, what opponents play, plans and mistakes" },
+  { id: "learn", label: "Learn", title: "Learn the moves with explanations" },
+  { id: "practice", label: "Practice", title: "Find the right move in positions from the lessons" },
+  { id: "memory", label: "Memory", title: "Play a whole line from memory" },
+  { id: "review", label: "Review", title: "Spaced-repetition review of lines you learned" },
+  { id: "variations", label: "Variations", title: "Explore every book variation and alternative reply" },
+  { id: "arena", label: "Arena", title: "Timed drill" },
+  { id: "streak", label: "Streak", title: "How many in a row?" },
 ];
+
+/** Remember where the user is in a course (debounced) so it can be resumed. */
+export type SaveResume = (mode: Mode, lessonId: string | null, ply: number) => void;
+function useResumeSaver(slug: string): SaveResume {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  return useMemo(() => (mode: Mode, lessonId: string | null, ply: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      openingsApi.saveResume(slug, { mode, lesson_id: lessonId, ply }).catch(() => {});
+    }, 800);
+  }, [slug]);
+}
 
 export default function CourseTrainer({ slug, initialMode }: { slug: string; initialMode: Mode }) {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(initialMode);
   const [practiceLesson, setPracticeLesson] = useState<{ id: string; nonce: number } | null>(null);
+  const [prefs, setPrefs] = useTrainerPrefs();
+  const saveResume = useResumeSaver(slug);
 
   const reload = useCallback(() => {
     openingsApi.course(slug)
@@ -56,9 +79,10 @@ export default function CourseTrainer({ slug, initialMode }: { slug: string; ini
 
   // Keep the URL shareable (?mode=...).
   useEffect(() => {
-    const url = `${window.location.pathname}${mode !== "learn" ? `?mode=${mode}` : ""}`;
+    const url = `${window.location.pathname}${mode !== "overview" ? `?mode=${mode}` : ""}`;
     window.history.replaceState(window.history.state, "", url);
-  }, [mode]);
+    if (mode !== "overview" && mode !== "learn" && mode !== "memory" && mode !== "review") saveResume(mode, null, 0);
+  }, [mode, saveResume]);
 
   if (!course) {
     return (
@@ -75,9 +99,9 @@ export default function CourseTrainer({ slug, initialMode }: { slug: string; ini
 
   const header = <CourseHeader course={course} onChange={setCourse} />;
   const tabs = (
-    <div className="grid grid-cols-5 gap-1 rounded-[8px] bg-[#1F1E1B] p-1" role="tablist" aria-label="Training modes">
+    <div className="grid grid-cols-4 gap-1 rounded-[8px] bg-[#1F1E1B] p-1 sm:grid-cols-8 lg:grid-cols-4 xl:grid-cols-8" role="tablist" aria-label="Training modes">
       {MODES.map((m) => (
-        <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => setMode(m.id)}
+        <button key={m.id} type="button" role="tab" title={m.title} aria-selected={mode === m.id} onClick={() => setMode(m.id)}
           className={`rounded-[6px] px-1 py-1.5 text-[11.5px] font-bold transition ${
             mode === m.id ? "bg-[#81B64C] text-[#141311]" : "text-[#C9C5BC] hover:bg-[#3A3935]"}`}>
           {m.label}
@@ -95,10 +119,32 @@ export default function CourseTrainer({ slug, initialMode }: { slug: string; ini
       lessons: c.lessons.map((l) => (l.id === lessonId ? { ...l, completed: true } : l)),
     });
 
+  if (mode === "overview") {
+    return (
+      <div className="flex flex-col">
+        <div className="sticky top-0 z-10 border-b border-[#3A3935] bg-[#1A1917]/95 px-3 py-2 backdrop-blur sm:px-5">
+          <div className="mx-auto max-w-[1180px]">{tabs}</div>
+        </div>
+        <CourseOverview course={course} onMode={(m) => { setMode(m); window.scrollTo({ top: 0 }); }} />
+      </div>
+    );
+  }
   if (mode === "learn") {
     return (
-      <LearnMode course={course} render={render} onLessonDone={onLessonDone}
+      <LearnMode course={course} render={render} onLessonDone={onLessonDone} prefs={prefs} setPrefs={setPrefs}
+        onProgress={(lessonId, ply) => saveResume("learn", lessonId, ply)}
+        onMemory={() => setMode("memory")}
         onPractice={(id) => { setPracticeLesson({ id, nonce: Date.now() }); setMode("practice"); }} />
+    );
+  }
+  if (mode === "memory" || mode === "review") {
+    return (
+      <MemoryMode key={mode} course={course} mode={mode} render={render} prefs={prefs} setPrefs={setPrefs}
+        onProgress={(lessonId) => saveResume(mode, lessonId, 0)}
+        onAttempt={(lessonId, r) => setCourse((c) => c && {
+          ...c, lessons_learned: r.lessons_learned, progress_pct: r.progress_pct,
+          lessons: c.lessons.map((l) => (l.id === lessonId ? { ...l, completed: l.completed || r.accuracy >= 60, review: r.review } : l)),
+        })} />
     );
   }
   if (mode === "variations") return <VariationsMode course={course} render={render} />;
@@ -137,7 +183,7 @@ function Shell({ course, board, header, tabs, children }: {
     "inline-flex h-9 items-center justify-center gap-1.5 rounded-[6px] bg-[#3A3935] px-3 text-xs font-semibold text-[#E9E7E2] transition hover:bg-[#4A4840] disabled:opacity-35 disabled:hover:bg-[#3A3935]";
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-3 lg:h-dvh lg:flex-row lg:items-stretch lg:justify-center lg:gap-5 lg:overflow-hidden lg:p-4">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-3 lg:h-[calc(100dvh-4rem)] lg:flex-row lg:items-stretch lg:justify-center lg:gap-5 lg:overflow-hidden lg:p-4">
       <main className="op-board-col flex flex-none flex-col justify-center gap-2 lg:min-h-0">
         <div className="flex min-h-[44px] items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -157,6 +203,7 @@ function Shell({ course, board, header, tabs, children }: {
           fen={board.fen}
           orientation={orientation}
           playerColor={course.side}
+          freeMovement={!!board.free}
           lastMove={board.lastMove ?? null}
           interactive={!!board.interactive}
           onMove={board.onMove}
@@ -247,6 +294,10 @@ function CourseHeader({ course, onChange }: { course: CourseDetail; onChange: (c
             <DifficultyPill level={course.difficulty} />
             {course.eco && <span className="rounded-[4px] bg-[#1A1917] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#C9C5BC]">{course.eco}</span>}
           </div>
+          <p className="mt-1 text-[10.5px] text-[#A39F97]">
+            {CATEGORY_LABEL[course.category]} · <span className="capitalize">{course.character}</span>
+            {course.gambit ? " · Gambit" : ""} · Suggested {course.rating_range} · {course.variations} variations
+          </p>
         </div>
         <button type="button" onClick={toggleBookmark} aria-pressed={course.bookmarked}
           aria-label={course.bookmarked ? "Remove bookmark" : "Bookmark this opening"}

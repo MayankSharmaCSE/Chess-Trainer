@@ -11,12 +11,18 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import chess
+import chess.engine
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
 from app.api.deps import get_current_user
+from app.core.config import STOCKFISH_PATH
 from app.api.routes_openings import brief, moves_text
 from app.db.base import get_db
 from app.models.opening import (
@@ -27,7 +33,12 @@ from app.models.opening import (
 )
 from app.models.user import User
 from app.schemas.openings import DrillAnswerIn, DrillStartIn
+from app.services.engine_slots import EngineBusyError
+from app.services.openings import coach as coach_svc
 from app.services.openings import courses as course_svc
+from app.services.openings import memory as memory_svc
+from app.services.openings import overview as overview_svc
+from app.services.stockfish import StockfishError
 from app.services.openings.courses import Challenge, Course
 from app.services.openings.index import OpeningIndex, get_index
 
@@ -105,16 +116,55 @@ def _bests(db: Session, user: User, course_id: int) -> dict:
     }
 
 
+# ------------------------------------------------------------ classification
+# Editorial ChessLens labels derived from the course data (root moves, name,
+# style ratings, difficulty) — shown as guidance, not statistics.
+RATING_RANGES = {"beginner": "600–1400", "intermediate": "1200–1900", "advanced": "1700+"}
+
+
+def classify(c: Course) -> dict:
+    ucis = c.root_ucis
+    first, reply = (ucis + [None, None])[:2]
+    if first == "e2e4":
+        category = "open" if reply == "e7e5" else "semi-open"
+    elif first == "d2d4":
+        category = "indian" if reply == "g8f6" else "closed"
+    else:
+        category = "flank"
+    style = c.style or {}
+    aggressive, tactical = style.get("aggressive", 50), style.get("tactical", 50)
+    if aggressive >= 65:
+        character = "aggressive"
+    elif c.side == "black" and aggressive < 45:
+        character = "defensive"
+    else:
+        character = "positional" if tactical < 65 else "aggressive"
+    gambit = "gambit" in c.name.lower() or any("gambit" in t.lower() for t in c.tags)
+    return {
+        "category": category,
+        "character": character,
+        "gambit": gambit,
+        "rating_range": RATING_RANGES.get(c.difficulty, "all levels"),
+    }
+
+
 # --------------------------------------------------------------- serialise
 def _card(idx: OpeningIndex, c: Course, learned: set[str], bookmarked: bool, rep: list[int]) -> dict:
     total = len(c.lessons)
     done = len(learned & set(c.lesson_ids))
     last = c.root_ucis[-1] if c.root_ucis else None
+    cls = classify(c)
+    group = overview_svc.group_of(c)
     return {
         "slug": c.slug,
         "name": c.name,
         "side": c.side,
         "description": c.description,
+        "pitch": c.pitch,
+        "group": group,
+        "group_label": overview_svc.GROUPS[group],
+        "tag": overview_svc.tag_of(c, cls["gambit"]),
+        "lines": sum(1 for ls in c.lessons if ls["id"] != "introduction") or len(c.lessons),
         "difficulty": c.difficulty,
         "tags": c.tags,
         "style": c.style,
@@ -131,6 +181,7 @@ def _card(idx: OpeningIndex, c: Course, learned: set[str], bookmarked: bool, rep
         "bookmarked": bookmarked,
         "in_repertoire": bool(rep),
         "repertoire_entry_ids": rep,
+        **cls,
     }
 
 
@@ -172,7 +223,159 @@ def course_detail(slug: str, user: User = Depends(get_current_user), db: Session
     out["challenges"] = len(c.challenges)
     out["max_level"] = course_svc.max_level(c)
     out["bests"] = _bests(db, user, c.id)
+    reviews = {r.lesson_id: r for r in db.query(memory_svc.OpeningLineReview)
+               .filter_by(user_id=user.id, course_id=c.id)}
+    now = memory_svc.utcnow()
+    for ls in out["lessons"]:
+        ls["review"] = memory_svc.review_out(reviews.get(ls["id"]), now)
+    out["resume"] = memory_svc.resume_for(db, user.id, c)
     return out
+
+
+# ------------------------------------------------- memory test, review, resume
+class AnswerIn(BaseModel):
+    ply: int = Field(ge=1, le=200)
+    uci: str | None = Field(default=None, max_length=5)  # None = revealed / not found
+
+
+class AttemptIn(BaseModel):
+    mode: Literal["memory", "review"] = "memory"
+    answers: list[AnswerIn] = Field(default_factory=list, max_length=200)
+
+
+class ResumeIn(BaseModel):
+    mode: Literal["learn", "practice", "memory", "review", "variations", "arena", "streak"]
+    lesson_id: str | None = Field(default=None, max_length=128)
+    ply: int = Field(default=0, ge=0, le=400)
+
+
+class CoachIn(BaseModel):
+    moves: list[str] = Field(min_length=1, max_length=60)
+
+
+def _lesson(c: Course, lesson_id: str) -> dict:
+    ls = next((x for x in c.lessons if x["id"] == lesson_id), None)
+    if ls is None:
+        raise HTTPException(status_code=404, detail="Lesson not found")
+    return ls
+
+
+@router.post("/courses/{slug}/lessons/{lesson_id}/attempt")
+def record_attempt(slug: str, lesson_id: str, body: AttemptIn, user: User = Depends(get_current_user),
+                   db: Session = Depends(get_db)) -> dict:
+    """Score a Memory Test / Review run. The client reports what it played at
+    each of its plies (first try); correctness is decided from the course."""
+    c = _course(slug)
+    ls = _lesson(c, lesson_id)
+    user_plies = {m["ply"] for m in ls["moves"] if m["by"] == "user"}
+    answers = {a.ply: a.uci for a in body.answers if a.ply in user_plies}
+    scored, row = memory_svc.record_attempt(db, user.id, c, ls, body.mode, answers)
+    learned = {p.lesson_id for p in _progress_rows(db, user, c.id) if p.completed} & set(c.lesson_ids)
+    return {
+        "lesson_id": lesson_id,
+        "mode": body.mode,
+        "total": scored.total,
+        "correct": scored.correct,
+        "accuracy": scored.accuracy,
+        "forgotten": scored.forgotten,
+        "review": memory_svc.review_out(row),
+        "lessons_learned": len(learned),
+        "progress_pct": round(100 * len(learned) / len(c.lessons)) if c.lessons else 0,
+    }
+
+
+@router.get("/review/queue")
+def review_queue(course: str | None = None, user: User = Depends(get_current_user),
+                 db: Session = Depends(get_db)) -> list[dict]:
+    """Lines due for spaced-repetition review (optionally one course's)."""
+    return memory_svc.review_queue(db, user.id, course_svc.get_courses(), course)
+
+
+@router.get("/training/progress")
+def training_progress(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    return memory_svc.progress(db, user.id, course_svc.get_courses())
+
+
+@router.post("/courses/{slug}/resume")
+def save_resume(slug: str, body: ResumeIn, user: User = Depends(get_current_user),
+                db: Session = Depends(get_db)) -> dict:
+    c = _course(slug)
+    if body.lesson_id is not None:
+        _lesson(c, body.lesson_id)
+    memory_svc.save_resume(db, user.id, c, body.mode, body.lesson_id, body.ply)
+    return {"ok": True}
+
+
+def _replay(moves: str | None) -> chess.Board:
+    board = chess.Board()
+    for i, u in enumerate([m for m in (moves or "").split(",") if m][:40]):
+        try:
+            move = chess.Move.from_uci(u)
+        except ValueError:
+            move = None
+        if move is None or move not in board.legal_moves:
+            raise HTTPException(status_code=422, detail=f"Move {i + 1} ({u}) is illegal in that position.")
+        board.push(move)
+    return board
+
+
+# ------------------------------------------------------------ course overview
+@router.get("/courses/{slug}/overview")
+def course_overview(slug: str, user: User = Depends(get_current_user)) -> dict:
+    """The opening page before training: main line, plans per opponent reply."""
+    c = _course(slug)
+    lines = [ls for ls in c.lessons if ls["id"] != "introduction"] or c.lessons
+    main = lines[0] if lines else None
+    intro = next((ls for ls in c.lessons if ls["id"] == "introduction"), None)
+    return {
+        "slug": c.slug,
+        "intro": {"text": intro["intro"]["text"], "summary": intro["summary"],
+                  "points": list(intro.get("strategic") or [])[:4]} if intro else None,
+        "root_ucis": c.root_ucis,
+        "mainline": {
+            "lesson_id": main["id"], "title": main["title"],
+            "ucis": main["ucis"], "sans": main["sans"], "summary": main["summary"],
+        } if main else None,
+        "plans": overview_svc.plans(c),
+        "lessons_source": c.lessons_source,
+    }
+
+
+@router.get("/rating-bands")
+def rating_bands(moves: str | None = None, course: str | None = None,
+                 user: User = Depends(get_current_user)) -> dict:
+    """What players at each rating play in a position (Lichess explorer).
+    With ``course``, each move also says whether the course covers it and
+    what the course answers."""
+    board = _replay(moves)
+    book = overview_svc.Book(_course(course)) if course else None
+    out = overview_svc.rating_bands(board.fen(), book)
+    out["moves_played"] = [m for m in (moves or "").split(",") if m]
+    return out
+
+
+@router.get("/courses/{slug}/mistakes")
+def course_mistakes(slug: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Tempting moves in this course's positions, measured by Stockfish."""
+    return overview_svc.mistakes(db, _course(slug), STOCKFISH_PATH)
+
+
+@router.get("/courses/{slug}/my-games")
+def course_my_games(slug: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """The user's own games that reached this course, and where they left it."""
+    return overview_svc.my_games(db, user.id, _course(slug))
+
+
+@router.post("/coach")
+def opening_coach(body: CoachIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Why the last move of ``moves`` is played: Stockfish facts + book facts,
+    explained by the AI coach (grounded) or by the facts alone."""
+    try:
+        return coach_svc.explain(db, body.moves, STOCKFISH_PATH)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except (StockfishError, EngineBusyError, OSError, chess.engine.EngineError) as e:
+        raise HTTPException(status_code=503, detail=f"Stockfish is unavailable: {e}") from e
 
 
 def _get_progress(db: Session, user: User, course_id: int, lesson_id: str) -> OpeningLessonProgress:

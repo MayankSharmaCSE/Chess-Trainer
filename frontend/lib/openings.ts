@@ -301,6 +301,191 @@ export interface CourseCard {
   bookmarked: boolean;
   in_repertoire: boolean;
   repertoire_entry_ids: number[];
+  /** Editorial ChessLens labels derived from the course (guidance, not statistics). */
+  category: "open" | "semi-open" | "closed" | "indian" | "flank";
+  character: "aggressive" | "positional" | "defensive";
+  gambit: boolean;
+  rating_range: string;
+  /** One line addressed to the learner. */
+  pitch: string;
+  group: "white" | "vs-e4" | "vs-d4" | "vs-other";
+  group_label: string;
+  tag: "solid" | "sharp" | "gambit";
+  /** Lines (lessons) excluding the introduction. */
+  lines: number;
+}
+
+export const TAG_LABEL: Record<CourseCard["tag"], string> = { solid: "Solid", sharp: "Sharp", gambit: "Gambit" };
+
+/* ------------------------------ course overview ------------------------------ */
+
+export interface CoursePlan {
+  lesson_id: string;
+  title: string;
+  against: string | null;
+  summary: string;
+  points: string[];
+  watch_out: string[];
+  source: "authored" | "generated";
+}
+
+export interface CourseOverview {
+  slug: string;
+  intro: { text: string; summary: string; points: string[] } | null;
+  root_ucis: string[];
+  mainline: { lesson_id: string; title: string; ucis: string[]; sans: string[]; summary: string } | null;
+  plans: CoursePlan[];
+  lessons_source: "authored" | "generated";
+}
+
+export interface BandCell { share: number; games: number; white_score: number | null }
+
+export interface RatingBands {
+  available: boolean;
+  reason?: string;
+  source: string;
+  fen?: string;
+  turn?: "white" | "black";
+  bands?: { id: string; label: string; games: number; enough: boolean }[];
+  moves?: { uci: string; san: string; cells: (BandCell | null)[]; in_course: boolean; course_answer: string[] }[];
+  moves_played: string[];
+}
+
+export interface CourseMistake {
+  moves: string[];
+  ply: number;
+  san: string;
+  uci: string;
+  loss_pawns: number | null;
+  allows_mate: boolean;
+  mate_in: number | null;
+  best: { san: string; uci: string } | null;
+  refutation: string[];
+  fen_before: string;
+  depth: number | null;
+  why: string | null;
+  source: "course" | "lichess";
+  share: number | null;
+  games?: number;
+}
+
+export interface CourseMistakes {
+  items: CourseMistake[];
+  complete: boolean;
+  engine_error: string | null;
+  lichess_note: string | null;
+  source: string;
+}
+
+export interface LeftCourse { ply: number; played: string; label: string; count: number; moves: string[]; game_id: number }
+
+export interface CourseMyGames {
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  score_pct: number | null;
+  avg_book_plies: number | null;
+  you_left: (LeftCourse & { expected: string[] })[];
+  they_left: (LeftCourse & { covered: string[] })[];
+  recent: {
+    id: number; played_at: string | null; opponent: string | null; platform: string;
+    result: "win" | "draw" | "loss" | null; outcome: "you" | "they" | "end"; ply: number; label: string | null; expected: string[];
+  }[];
+  side: "white" | "black";
+}
+
+export const CATEGORY_LABEL: Record<CourseCard["category"], string> = {
+  open: "Open Game",
+  "semi-open": "Semi-Open Game",
+  closed: "Closed Game",
+  indian: "Indian Defence",
+  flank: "Flank Opening",
+};
+
+/** Spaced-repetition state of one line (lesson) for the user. */
+export interface LineReview {
+  due_at: string | null;
+  due: boolean;
+  interval_days: number;
+  reps: number;
+  lapses: number;
+  last_accuracy: number | null;
+  best_accuracy: number | null;
+  mastered: boolean;
+  forgotten: { ply: number; san: string; misses: number }[];
+}
+
+export interface ResumeState {
+  mode: string;
+  lesson_id: string | null;
+  ply: number;
+  updated_at: string;
+}
+
+export interface AttemptResult {
+  lesson_id: string;
+  mode: "memory" | "review";
+  total: number;
+  correct: number;
+  accuracy: number;
+  forgotten: { ply: number; san: string; played: string | null }[];
+  review: LineReview;
+  lessons_learned: number;
+  progress_pct: number;
+}
+
+export interface ReviewItem extends LineReview {
+  course_slug: string;
+  course_name: string;
+  side: "white" | "black";
+  lesson_id: string;
+  lesson_title: string;
+  user_moves: number;
+}
+
+export interface TrainingProgress {
+  openings_started: number;
+  openings_completed: number;
+  variations_mastered: number;
+  lines_learned: number;
+  practice_accuracy: number | null;
+  moves_answered: number;
+  forgotten_moves: { course_slug: string; course_name: string; lesson_id: string; lesson_title: string; ply: number; san: string; misses: number }[];
+  forgotten_total: number;
+  streak_days: number;
+  reviews_due: number;
+  resume: { course_slug: string; course_name: string; mode: string; lesson_id: string | null; lesson_title: string | null; ply: number; updated_at: string } | null;
+  recommended: { slug: string; name: string; side: "white" | "black"; reason: "continue" | "new"; progress_pct: number } | null;
+}
+
+export interface CoachCandidate { rank: number; san: string; uci: string; cp: number | null; mate: number | null; pv: string[] }
+export interface CoachBookMove { san: string; uci: string; lines: number; name: string | null }
+
+/** POST /openings/coach: engine + book facts and the (grounded) explanation. */
+export interface CoachOut {
+  moves: string[];
+  ply: number;
+  san: string;
+  uci: string;
+  mover: "white" | "black";
+  in_book: boolean;
+  opening: { name: string; eco: string } | null;
+  book_replies: CoachBookMove[];
+  next_book_replies: CoachBookMove[];
+  engine: {
+    depth: number | null;
+    eval_after: { cp: number | null; mate: number | null } | null;
+    eval_after_text: string;
+    best_before: { san: string; uci: string } | null;
+    played_is_best: boolean;
+    loss_cp: number | null;
+    candidates_before: CoachCandidate[];
+    candidates_after: CoachCandidate[];
+  };
+  explanation: Record<"why" | "threats" | "opponent_idea" | "plan" | "mistakes" | "tactics" | "alternatives", string>;
+  source: "llm" | "facts";
+  cached: boolean;
 }
 
 export interface LessonMove {
@@ -336,6 +521,7 @@ export interface Lesson {
   completed: boolean;
   attempts: number;
   correct: number;
+  review: LineReview | null;
 }
 
 export interface CourseBests {
@@ -352,6 +538,7 @@ export interface CourseDetail extends CourseCard {
   challenges: number;
   max_level: number;
   bests: CourseBests;
+  resume: ResumeState | null;
 }
 
 export type DrillMode = "practice" | "arena" | "streak";
@@ -473,6 +660,18 @@ export const openingsApi = {
   drillAnswer: (id: number, uci: string) => api<Drill>(`openings/drills/${id}/answer`, { method: "POST", body: { uci } }),
   drillHint: (id: number) => api<DrillHint>(`openings/drills/${id}/hint`, { method: "POST" }),
   drillFinish: (id: number) => api<Drill>(`openings/drills/${id}/finish`, { method: "POST" }),
+  attempt: (slug: string, lessonId: string, mode: "memory" | "review", answers: { ply: number; uci: string | null }[]) =>
+    api<AttemptResult>(`openings/courses/${enc(slug)}/lessons/${enc(lessonId)}/attempt`, { method: "POST", body: { mode, answers } }),
+  reviewQueue: (course?: string) => api<ReviewItem[]>(`openings/review/queue${course ? `?course=${enc(course)}` : ""}`),
+  progress: () => api<TrainingProgress>("openings/training/progress"),
+  saveResume: (slug: string, body: { mode: string; lesson_id: string | null; ply: number }) =>
+    api<{ ok: boolean }>(`openings/courses/${enc(slug)}/resume`, { method: "POST", body }),
+  coach: (moves: string[]) => api<CoachOut>("openings/coach", { method: "POST", body: { moves } }),
+  overview: (slug: string) => api<CourseOverview>(`openings/courses/${enc(slug)}/overview`),
+  ratingBands: (moves: string[], course?: string, signal?: AbortSignal) =>
+    api<RatingBands>(`openings/rating-bands?moves=${moves.join(",")}${course ? `&course=${enc(course)}` : ""}`, { signal }),
+  mistakes: (slug: string) => api<CourseMistakes>(`openings/courses/${enc(slug)}/mistakes`),
+  myGames: (slug: string) => api<CourseMyGames>(`openings/courses/${enc(slug)}/my-games`),
 };
 
 /* ------------------------------ helpers ------------------------------ */
@@ -503,6 +702,17 @@ export function toUci(fen: string, from: string, to: string): string | null {
   if (!legal.length) return null;
   const promo = legal.find((m) => m.promotion === "q") ?? legal[0];
   return `${from}${to}${promo.promotion ?? ""}`;
+}
+
+/** Every move of a lesson from the start position, as UCI (pre-moves included). */
+export function lessonUcis(lesson: { pre_sans: string[]; moves: { uci: string }[] }): string[] {
+  const game = new Chess();
+  const pre: string[] = [];
+  for (const san of lesson.pre_sans) {
+    const m = game.move(san);
+    pre.push(`${m.from}${m.to}${m.promotion ?? ""}`);
+  }
+  return [...pre, ...lesson.moves.map((m) => m.uci)];
 }
 
 export function inCheck(fen: string): { check: boolean; mate: boolean } {

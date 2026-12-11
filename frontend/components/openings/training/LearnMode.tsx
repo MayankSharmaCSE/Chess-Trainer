@@ -1,21 +1,30 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { openingsApi, toUci, type CourseDetail, type Lesson } from "@/lib/openings";
+import { lessonUcis, openingsApi, toUci, type CourseDetail, type Lesson } from "@/lib/openings";
 import { Bullets, Icon, I, btn, btnPrimary } from "../ui";
 import { ProgressBar } from "./shared";
 import type { RenderShell } from "./CourseTrainer";
+import { CoachPanel, PrefToggles, type TrainerPrefs } from "./Coach";
 
 const OPPONENT_DELAY = 650;
 
-export default function LearnMode({ course, render, onLessonDone, onPractice }: {
+export default function LearnMode({ course, render, onLessonDone, onPractice, onMemory, prefs, setPrefs, onProgress }: {
   course: CourseDetail;
   render: RenderShell;
   onLessonDone: (lessonId: string, learned: number, pct: number) => void;
   onPractice: (lessonId: string) => void;
+  onMemory: () => void;
+  prefs: TrainerPrefs;
+  setPrefs: (p: Partial<TrainerPrefs>) => void;
+  onProgress: (lessonId: string, step: number) => void;
 }) {
+  // Resume where the user left this course (lesson + move), else the first unfinished lesson.
+  const resume = course.resume?.mode === "learn" && course.lessons.some((l) => l.id === course.resume?.lesson_id)
+    ? course.resume : null;
   const firstOpen = course.lessons.find((l) => !l.completed) ?? course.lessons[0];
-  const [lessonId, setLessonId] = useState(firstOpen?.id ?? "");
+  const [lessonId, setLessonId] = useState(resume?.lesson_id ?? firstOpen?.id ?? "");
+  const [resumeStep] = useState(resume?.ply ?? 0);
   const lesson = course.lessons.find((l) => l.id === lessonId) ?? course.lessons[0];
   if (!lesson) return render({ fen: course.fen }, <p className="text-sm text-[#A39F97]">This course has no lessons yet.</p>);
 
@@ -26,6 +35,8 @@ export default function LearnMode({ course, render, onLessonDone, onPractice }: 
   );
   return (
     <LessonRunner key={lesson.id} course={course} lesson={lesson} render={render} picker={picker}
+      initialStep={lesson.id === resume?.lesson_id && resumeStep < lesson.moves.length ? resumeStep : 0}
+      prefs={prefs} setPrefs={setPrefs} onProgress={(step) => onProgress(lesson.id, step)} onMemory={onMemory}
       onDone={onLessonDone} onNext={next ? () => setLessonId(next.id) : null} onPractice={() => onPractice(lesson.id)} />
   );
 }
@@ -58,7 +69,7 @@ function LessonPicker({ course, current, onPick }: { course: CourseDetail; curre
 
 type Feedback = { tone: "bad" | "info"; text: string } | null;
 
-function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPractice }: {
+function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPractice, onMemory, initialStep, prefs, setPrefs, onProgress }: {
   course: CourseDetail;
   lesson: Lesson;
   render: RenderShell;
@@ -66,10 +77,16 @@ function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPracti
   onDone: (lessonId: string, learned: number, pct: number) => void;
   onNext: (() => void) | null;
   onPractice: () => void;
+  onMemory: () => void;
+  initialStep: number;
+  prefs: TrainerPrefs;
+  setPrefs: (p: Partial<TrainerPrefs>) => void;
+  onProgress: (step: number) => void;
 }) {
   const moves = lesson.moves;
-  const [started, setStarted] = useState(false);
-  const [step, setStep] = useState(0); // lesson moves played
+  const allUcis = lessonUcis(lesson);
+  const [started, setStarted] = useState(initialStep > 0);
+  const [step, setStep] = useState(initialStep); // lesson moves played
   const [view, setView] = useState<number | null>(null); // reviewing an earlier move
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [hint, setHint] = useState(0);
@@ -79,14 +96,20 @@ function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPracti
 
   const finished = step >= moves.length;
   const expected = finished ? null : moves[step];
-  const userTurn = started && view === null && !!expected && expected.by === "user";
+  // "Play every move myself": the user also plays the opponent's moves.
+  const userTurn = started && view === null && !!expected && (expected.by === "user" || prefs.bothSides);
 
-  // The opponent's moves play themselves.
+  // Remember the position so the lesson can be resumed later.
   useEffect(() => {
-    if (!started || view !== null || !expected || expected.by !== "opponent") return;
+    if (started) onProgress(step);
+  }, [started, step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The opponent's moves play themselves (unless the user plays both sides).
+  useEffect(() => {
+    if (prefs.bothSides || !started || view !== null || !expected || expected.by !== "opponent") return;
     const t = setTimeout(() => { setStep((s) => s + 1); setHint(0); }, OPPONENT_DELAY);
     return () => clearTimeout(t);
-  }, [started, view, expected]);
+  }, [started, view, expected, prefs.bothSides]);
 
   // Record completion once, when the last move has been played.
   useEffect(() => {
@@ -145,6 +168,7 @@ function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPracti
     fen,
     lastMove: at ? [at.uci.slice(0, 2), at.uci.slice(2, 4)] as [string, string] : null,
     interactive: userTurn,
+    free: prefs.bothSides,
     onMove,
     arrows: [...marks.arrows, ...hintArrows],
     squares: marks.squares,
@@ -174,9 +198,11 @@ function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPracti
         <ProgressBar pct={(100 * step) / Math.max(1, moves.length)} />
 
         <p className="mt-1 text-[13px] leading-relaxed text-[#E9E7E2]">
-          {at ? <><b className="font-mono text-[#F2F0EB]">{formatMove(at.ply, at.san)}</b> {at.text}</> : lesson.intro.text || "Follow the moves of this line."}
+          {at
+            ? <><b className="font-mono text-[#F2F0EB]">{formatMove(at.ply, at.san)}</b> {prefs.explain ? at.text : <span className="text-[#7C786F]">Turn on “Show the reason after each move” to see why.</span>}</>
+            : lesson.intro.text || "Follow the moves of this line."}
         </p>
-        {at && at.text_source !== "authored" && (
+        {at && prefs.explain && at.text_source !== "authored" && (
           <p className="text-[10px] text-[#7C786F]">
             {at.text_source === "theory" ? "Note from the ChessLens theory notes." : "Description generated from the position."}
           </p>
@@ -187,6 +213,12 @@ function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPracti
           </button>
         )}
       </div>
+
+      {started && !finished && userTurn && expected && (
+        <p className="text-[12px] text-[#A39F97]">
+          {expected.by === "user" ? `Your move as ${sideName}.` : `Now play the opponent's move (${sideName === "White" ? "Black" : "White"}).`}
+        </p>
+      )}
 
       {feedback && (
         <p className={`rounded-[8px] px-3 py-2 text-[12.5px] leading-relaxed ${
@@ -204,7 +236,7 @@ function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPracti
       {started && !finished && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={`mr-auto text-xs font-semibold ${userTurn ? "text-[#9CCB6A]" : "text-[#A39F97]"}`}>
-            {view !== null ? "Reviewing an earlier move" : userTurn ? `Play ${sideName}'s move` : "Opponent is replying…"}
+            {view !== null ? "Reviewing an earlier move" : userTurn ? (expected?.by === "opponent" ? "Play the reply" : `Play ${sideName}'s move`) : "Opponent is replying…"}
           </span>
           <button type="button" className={btn} disabled={!userTurn || hint >= 2} onClick={() => setHint((h) => h + 1)}>
             <Icon d={I.bulb} size={13} /> {hint === 0 ? "Hint" : "More"}
@@ -230,10 +262,15 @@ function LessonRunner({ course, lesson, render, picker, onDone, onNext, onPracti
           <div className="flex flex-wrap gap-1.5">
             {onNext && <button type="button" className={btnPrimary} onClick={onNext}>Next lesson <Icon d={I.next} size={13} /></button>}
             <button type="button" className={btn} onClick={onPractice}><Icon d={I.target} size={13} /> Practice this line</button>
+            <button type="button" className={btn} onClick={onMemory}><Icon d={I.book} size={13} /> Memory test</button>
             <button type="button" className={btn} onClick={restart}><Icon d={I.reset} size={13} /> Replay</button>
           </div>
         </div>
       )}
+
+      {at && <CoachPanel moves={allUcis.slice(0, lesson.pre_ply + shown)} />}
+
+      <PrefToggles prefs={prefs} onChange={setPrefs} />
 
       {(finished || !started) && (
         <>
