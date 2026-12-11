@@ -353,6 +353,7 @@ def _import_courses(db: Session, courses: list[dict], lines_by_uci: dict[str, Op
         row.root_uci = " ".join(ucis)
         row.opening_id = opening.id if opening is not None else None
         row.description = c["description"]
+        row.pitch = c.get("pitch")
         row.difficulty = c["difficulty"]
         row.tags = list(c.get("tags", []))
         row.style = dict(c["style"])

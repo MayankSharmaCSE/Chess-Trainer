@@ -180,6 +180,8 @@ class OpeningCourse(Base):
     root_uci: Mapped[str] = mapped_column(String(512))  # space-separated UCI moves
     opening_id: Mapped[int | None] = mapped_column(ForeignKey("openings.id", ondelete="SET NULL"), nullable=True)
     description: Mapped[str] = mapped_column(Text)
+    # One line, addressed to the learner, for the library card ("Your bishop goes to c4...").
+    pitch: Mapped[str | None] = mapped_column(Text, nullable=True)
     difficulty: Mapped[str] = mapped_column(String(16), index=True)
     tags: Mapped[list] = mapped_column(JSON, default=list)
     # {"tactical": 0-100, "aggressive": 0-100, "bookworm": 0-100, "rationale": str, "varies": str|None}
@@ -237,3 +239,61 @@ class OpeningDrillSession(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # arena clock
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ------------------------------------------------- memory, review and resume
+class OpeningLineReview(Base):
+    """Spaced-repetition state of one course line (lesson) for one user.
+
+    Updated by every Memory Test / Review attempt (SM-2 style scheduling).
+    ``forgotten`` keeps, per lesson ply, how often the user missed that move.
+    """
+
+    __tablename__ = "opening_line_reviews"
+    __table_args__ = (UniqueConstraint("user_id", "course_id", "lesson_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("opening_courses.id", ondelete="CASCADE"), index=True)
+    lesson_id: Mapped[str] = mapped_column(String(128))
+    reps: Mapped[int] = mapped_column(Integer, default=0)  # successful reviews in a row
+    lapses: Mapped[int] = mapped_column(Integer, default=0)  # failed reviews
+    ease: Mapped[float] = mapped_column(Float, default=2.5)
+    interval_days: Mapped[float] = mapped_column(Float, default=0.0)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    last_accuracy: Mapped[float | None] = mapped_column(Float, nullable=True)
+    best_accuracy: Mapped[float | None] = mapped_column(Float, nullable=True)
+    forgotten: Mapped[dict] = mapped_column(JSON, default=dict)  # {"<ply>": {"san": str, "misses": int}}
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OpeningMemoryAttempt(Base):
+    """One Memory Test or Review run through a course line (history)."""
+
+    __tablename__ = "opening_memory_attempts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("opening_courses.id", ondelete="CASCADE"), index=True)
+    lesson_id: Mapped[str] = mapped_column(String(128))
+    mode: Mapped[str] = mapped_column(String(16))  # memory | review
+    total: Mapped[int] = mapped_column(Integer)  # user moves in the line
+    correct: Mapped[int] = mapped_column(Integer)  # right at the first try
+    accuracy: Mapped[float] = mapped_column(Float)
+    forgotten: Mapped[list] = mapped_column(JSON, default=list)  # [{"ply", "san", "played"}]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class OpeningResumeState(Base):
+    """Where the user left a course (mode, lesson, ply) so it can be resumed."""
+
+    __tablename__ = "opening_resume_states"
+    __table_args__ = (UniqueConstraint("user_id", "course_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("opening_courses.id", ondelete="CASCADE"), index=True)
+    mode: Mapped[str] = mapped_column(String(16))
+    lesson_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    ply: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)

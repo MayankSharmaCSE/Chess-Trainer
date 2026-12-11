@@ -116,11 +116,18 @@ export function ProgressBar({ pct, className = "" }: { pct: number; className?: 
 
 /* ---------------------------- quick categories --------------------------- */
 
-/** Style categories are thresholds on the editorial style ratings. */
-export const QUICK: { id: string; label: string; group: "style" | "level" | "mine"; test: (c: CourseCard) => boolean }[] = [
-  { id: "aggressive", label: "Aggressive", group: "style", test: (c) => c.style.aggressive >= 60 },
-  { id: "defensive", label: "Defensive", group: "style", test: (c) => c.style.aggressive <= 35 },
-  { id: "positional", label: "Positional", group: "style", test: (c) => c.style.tactical <= 40 },
+/** Opening families (server `category`, from the first moves), playing
+ *  character (server `character`), gambits, level and personal lists. */
+export const QUICK: { id: string; label: string; group: "category" | "style" | "level" | "mine"; test: (c: CourseCard) => boolean }[] = [
+  { id: "open", label: "Open", group: "category", test: (c) => c.category === "open" },
+  { id: "semi-open", label: "Semi-Open", group: "category", test: (c) => c.category === "semi-open" },
+  { id: "closed", label: "Closed", group: "category", test: (c) => c.category === "closed" },
+  { id: "indian", label: "Indian", group: "category", test: (c) => c.category === "indian" },
+  { id: "flank", label: "Flank", group: "category", test: (c) => c.category === "flank" },
+  { id: "gambit", label: "Gambits", group: "style", test: (c) => c.gambit },
+  { id: "aggressive", label: "Aggressive", group: "style", test: (c) => c.character === "aggressive" },
+  { id: "positional", label: "Positional", group: "style", test: (c) => c.character === "positional" },
+  { id: "defensive", label: "Defensive", group: "style", test: (c) => c.character === "defensive" },
   { id: "tactical", label: "Tactical", group: "style", test: (c) => c.style.tactical >= 60 },
   { id: "beginner", label: "Beginner Friendly", group: "level", test: (c) => c.difficulty === "beginner" },
   { id: "intermediate", label: "Intermediate", group: "level", test: (c) => c.difficulty === "intermediate" },
@@ -129,13 +136,15 @@ export const QUICK: { id: string; label: string; group: "style" | "level" | "min
   { id: "bookmarked", label: "Bookmarked", group: "mine", test: (c) => c.bookmarked },
 ];
 
-/** Combine quick categories: style tags must all match, difficulty tags are
- *  alternatives (a course has one level), "mine" tags must all match. */
+/** Combine quick filters: a course has one category and one level, so tags
+ *  within those groups are alternatives; style and "mine" tags must all match. */
 export function matchesQuick(c: CourseCard, active: string[]): boolean {
   const sel = QUICK.filter((q) => active.includes(q.id));
-  const levels = sel.filter((q) => q.group === "level");
-  if (levels.length && !levels.some((q) => q.test(c))) return false;
-  return sel.filter((q) => q.group !== "level").every((q) => q.test(c));
+  for (const group of ["category", "level"] as const) {
+    const alts = sel.filter((q) => q.group === group);
+    if (alts.length && !alts.some((q) => q.test(c))) return false;
+  }
+  return sel.filter((q) => q.group === "style" || q.group === "mine").every((q) => q.test(c));
 }
 
 export const ECO_VOLUMES = [

@@ -3,117 +3,181 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ApiError } from "@/lib/bff";
-import { openingsApi, replay, type CourseDetail, type LineDetail, type OpeningBrief } from "@/lib/openings";
+import { openingsApi, replay, toUci, type CourseDetail, type OpeningBrief, type PositionInfo } from "@/lib/openings";
 import { LineRow } from "../ExplorePanel";
-import { Bullets, Eco, Icon, I, Spinner, btn } from "../ui";
+import { Eco, Icon, I, Spinner, btn } from "../ui";
 import type { RenderShell } from "./CourseTrainer";
+import { CoachPanel } from "./Coach";
 
-/** Every named variation under the course's opening (ECO dataset), expandable,
- *  each loadable on the board and studied in the Explorer. */
+/**
+ * Variation tree explorer. The tree is the opening database itself: at every
+ * position the server lists the book replies (with how many named lines run
+ * through each), so any alternative opponent response can be followed. Moves
+ * outside the database are allowed but clearly marked as unexplored.
+ *
+ * `line` + `cursor` give browser-style navigation: stepping back keeps the
+ * moves ahead (forward = redo); playing a different move branches from there.
+ */
 export default function VariationsMode({ course, render }: { course: CourseDetail; render: RenderShell }) {
-  const [selected, setSelected] = useState<OpeningBrief | null>(course.theory_line);
-  const [detail, setDetail] = useState<LineDetail | null>(null);
-  const [view, setView] = useState<{ id: number; ply: number } | null>(null);
+  const start = course.theory_line?.uci ?? [];
+  const [line, setLine] = useState<string[]>(start);
+  const [cursor, setCursor] = useState(start.length);
+  const [info, setInfo] = useState<{ key: string; data?: PositionInfo; error?: string } | null>(null);
   const [msg, setMsg] = useState<{ id: number; text: string } | null>(null);
 
+  const path = useMemo(() => line.slice(0, cursor), [line, cursor]);
+  const key = path.join(",");
+  const game = useMemo(() => replay(line), [line]);
+
   useEffect(() => {
-    if (!selected) return;
-    let alive = true;
-    openingsApi.line(selected.id).then((d) => { if (alive) setDetail(d); }).catch(() => {});
-    return () => { alive = false; };
-  }, [selected]);
+    const ctrl = new AbortController();
+    openingsApi.position(path, ctrl.signal)
+      .then((d) => setInfo({ key, data: d }))
+      .catch((e) => {
+        if (ctrl.signal.aborted) return;
+        setInfo({ key, error: e instanceof ApiError ? e.message : "Could not load this position." });
+      });
+    return () => ctrl.abort();
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const line = selected ? replay(selected.uci) : null;
-  const max = line ? line.sans.length : 0;
-  const ply = selected && view?.id === selected.id ? view.ply : max;
-  const shownDetail = detail && selected && detail.id === selected.id ? detail : null;
-  const notes = useMemo(() => new Map(shownDetail?.moves_detail.map((m) => [m.ply, m]) ?? []), [shownDetail]);
+  const current = info?.key === key ? info : null;
+  const pos = current?.data ?? null;
 
-  function open(o: OpeningBrief) {
-    setSelected(o);
-    setMsg(null);
+  function play(uci: string) {
+    if (line[cursor] === uci) { setCursor(cursor + 1); return; } // same as the move ahead: just step forward
+    setLine([...path, uci]);
+    setCursor(cursor + 1);
   }
+  const go = (i: number) => setCursor(Math.max(0, Math.min(game.sans.length, i)));
+  const openLine = (o: OpeningBrief) => { setLine(o.uci); setCursor(o.uci.length); setMsg(null); };
 
-  async function save() {
-    if (!selected) return;
+  const fen = game.fens[cursor] ?? game.fens[0];
+  const last = cursor > 0 ? line[cursor - 1] : null;
+  const named = pos?.named_here ?? null;
+  const known = pos ? pos.in_book && !pos.deviation : null;
+
+  async function save(o: OpeningBrief) {
     try {
-      await openingsApi.addRepertoire({ opening_id: selected.id, color: course.side, folder: course.name });
-      setMsg({ id: selected.id, text: "Saved to your repertoire." });
+      await openingsApi.addRepertoire({ opening_id: o.id, color: course.side, folder: course.name });
+      setMsg({ id: o.id, text: "Saved to your repertoire." });
     } catch (e) {
-      setMsg({ id: selected.id, text: e instanceof ApiError && e.status === 409 ? "Already in your repertoire." : "Could not save." });
+      setMsg({ id: o.id, text: e instanceof ApiError && e.status === 409 ? "Already in your repertoire." : "Could not save." });
     }
   }
 
-  const go = (i: number) => selected && setView({ id: selected.id, ply: Math.max(0, Math.min(max, i)) });
-  const at = line && ply > 0 ? line.fens[ply] : null;
-  const uciAt = selected && ply > 0 ? selected.uci[ply - 1] : null;
+  const board = {
+    fen,
+    lastMove: last ? [last.slice(0, 2), last.slice(2, 4)] as [string, string] : null,
+    interactive: true,
+    free: true,
+    onMove: (from: string, to: string) => { const u = toUci(fen, from, to); if (u) play(u); },
+    arrows: (pos?.continuations ?? []).slice(0, 3).map((c, i) => ({
+      from: c.uci.slice(0, 2), to: c.uci.slice(2, 4), color: (i === 0 ? "g" : "b") as "g" | "b",
+    })),
+    history: { sans: game.sans, current: cursor, onSelect: go },
+    nav: { index: cursor, max: game.sans.length, go },
+    onReset: () => { setLine([]); setCursor(0); },
+    caption: known === null ? "Explorer" : known ? "Known theory" : "Unexplored",
+  };
 
-  const board = line && selected ? {
-    fen: at ?? line.fens[0],
-    lastMove: uciAt ? [uciAt.slice(0, 2), uciAt.slice(2, 4)] as [string, string] : null,
-    history: { sans: line.sans, current: ply, onSelect: go },
-    nav: { index: ply, max, go },
-    onReset: () => go(0),
-    caption: selected.eco,
-  } : { fen: course.fen };
-
-  const note = notes.get(ply);
+  const total = pos?.continuations.reduce((n, c) => n + c.lines, 0) ?? 0;
   const panel = (
     <div className="flex flex-col gap-3">
-      {selected && (
-        <div className="flex flex-col gap-2 rounded-[10px] bg-[#1F1E1B] p-3">
-          <div className="flex items-start gap-2">
-            <Eco code={selected.eco} />
-            <div className="min-w-0">
-              <p className="text-[13px] font-extrabold leading-snug text-[#F2F0EB]">{selected.name}</p>
-              <p className="font-mono text-[11px] text-[#A39F97]">{selected.moves}</p>
-            </div>
-          </div>
-          {note && ply > 0 && (
-            <p className="text-[12.5px] leading-relaxed text-[#D9D6CF]">
-              <b className="font-mono">{note.san}</b> {note.note}
-              {note.note_source === "generated" && <span className="ml-1 text-[10px] text-[#7C786F]">(generated)</span>}
-            </p>
+      <div className="flex flex-col gap-2 rounded-[10px] bg-[#1F1E1B] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-extrabold text-[#F2F0EB]">Variation tree</h2>
+          {known !== null && (
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+              known ? "bg-[#81B64C]/15 text-[#9CCB6A]" : "bg-[#F7C631]/12 text-[#E8C766]"}`}>
+              {known ? "Known theory" : "Unexplored"}
+            </span>
           )}
-          {!shownDetail && <Spinner />}
-          {shownDetail?.theory?.summary && <p className="text-[12.5px] leading-relaxed text-[#C9C5BC]">{shownDetail.theory.summary}</p>}
-          {shownDetail?.theory?.ideas && <Bullets items={shownDetail.theory.ideas.slice(0, 3)} />}
-          {shownDetail && shownDetail.continuations.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-[#7C786F]">Book moves next:</span>
-              {shownDetail.continuations.slice(0, 6).map((c) => (
-                <button key={c.uci} type="button" disabled={!c.opening}
-                  onClick={() => c.opening && open(c.opening)}
-                  title={c.opening?.name ?? "No named line"}
-                  className="rounded-[4px] bg-[#3A3935] px-1.5 py-0.5 font-mono text-[11px] text-[#E9E7E2] hover:bg-[#4A4840] disabled:opacity-60">
-                  {c.san}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" className={btn} onClick={save}><Icon d={I.plus} size={13} /> Save to repertoire</button>
-            <Link href={`/openings/explorer?line=${selected.uci.join(",")}`} className={btn}><Icon d={I.search} size={13} /> Study in Explorer</Link>
-            <Link href={`/openings/explorer?tab=learn&opening=${selected.id}`} className={btn}><Icon d={I.book} size={13} /> Learn vs Stockfish</Link>
-          </div>
-          {msg?.id === selected.id && <p className="text-[11px] font-semibold text-[#9CCB6A]">{msg.text}</p>}
         </div>
-      )}
+        <p className="text-[11.5px] leading-relaxed text-[#A39F97]">
+          Move pieces for either side or pick a reply below. ← → step through the line; a different move starts a new branch.
+        </p>
+
+        {current?.error && <p className="text-[12px] text-[#FA8A7A]">{current.error}</p>}
+        {!current && <Spinner />}
+
+        {pos && (
+          <>
+            {(named ?? pos.opening) && (
+              <div className="flex items-start gap-2">
+                <Eco code={(named ?? pos.opening)!.eco} />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-extrabold leading-snug text-[#F2F0EB]">{(named ?? pos.opening)!.name}</p>
+                  <p className="text-[11px] text-[#A39F97]">
+                    {named ? "Named position" : `Last named position at ply ${pos.matched_ply}`}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {pos.deviation && (
+              <p className="rounded-[8px] bg-[#F7C631]/10 px-3 py-2 text-[12px] leading-relaxed text-[#E8C766]">
+                Left the database at {pos.deviation.move_number}{pos.deviation.color === "white" ? "." : "..."}{pos.deviation.san}.
+                {pos.deviation.book_moves.length > 0 && (
+                  <> Book moves there were {pos.deviation.book_moves.slice(0, 4).map((b) => b.san).join(", ")}.</>
+                )}
+                {" "}From here on there is no stored theory — ask the coach for an engine-checked assessment.
+              </p>
+            )}
+
+            {pos.continuations.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#7C786F]">
+                  {pos.turn === "white" ? "White" : "Black"} replies in the database ({pos.continuations.length})
+                </p>
+                <ul className="flex flex-col gap-0.5">
+                  {pos.continuations.map((c) => (
+                    <li key={c.uci}>
+                      <button type="button" onClick={() => play(c.uci)}
+                        className={`flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[12.5px] transition hover:bg-[#3A3935] ${
+                          line[cursor] === c.uci ? "bg-[#3A3935]" : ""}`}>
+                        <span className="w-14 flex-none font-mono font-bold text-[#F2F0EB]">{c.san}</span>
+                        <span className="min-w-0 flex-1 truncate text-[#C9C5BC]">{c.opening?.name ?? "—"}</span>
+                        <span className="relative h-1.5 w-12 flex-none overflow-hidden rounded-full bg-[#3A3935]">
+                          <span className="absolute inset-y-0 left-0 bg-[#81B64C]" style={{ width: `${(100 * c.lines) / Math.max(1, total)}%` }} />
+                        </span>
+                        <span className="w-8 flex-none text-right text-[10.5px] text-[#7C786F]" title="Named lines through this move">{c.lines}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : known ? (
+              <p className="text-[12px] text-[#A39F97]">End of the stored theory for this line.</p>
+            ) : null}
+
+            {named && (
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" className={btn} onClick={() => save(named)}><Icon d={I.plus} size={13} /> Save to repertoire</button>
+                <Link href={`/openings/explorer?line=${path.join(",")}`} className={btn}><Icon d={I.search} size={13} /> Explorer</Link>
+              </div>
+            )}
+            {named && msg?.id === named.id && <p className="text-[11px] font-semibold text-[#9CCB6A]">{msg.text}</p>}
+          </>
+        )}
+      </div>
+
+      {path.length > 0 && <CoachPanel key={key} moves={path} onPlayBook={play} />}
+
       <div className="flex flex-col gap-1">
         <p className="text-[10px] font-bold uppercase tracking-wide text-[#7C786F]">
-          Variations ({course.variations}) · expand to go deeper
+          Named variations ({course.variations}) · click to load
         </p>
         {course.theory_line && (
           <ul className="flex flex-col gap-0.5">
-            <LineRow o={course.theory_line} onOpen={open} />
+            <LineRow o={course.theory_line} onOpen={openLine} />
           </ul>
         )}
         <ul className="flex flex-col gap-0.5">
-          {course.variation_roots.map((o) => <LineRow key={o.id} o={o} onOpen={open} depth={1} expandable />)}
+          {course.variation_roots.map((o) => <LineRow key={o.id} o={o} onOpen={openLine} depth={1} expandable />)}
         </ul>
         {course.variation_roots.length === 0 && <p className="text-xs text-[#A39F97]">No named sub-variations in the dataset.</p>}
         <p className="mt-1 text-[10.5px] leading-relaxed text-[#7C786F]">
-          Transpositions: the Explorer recognises a position however it was reached, so &quot;Study in Explorer&quot; shows every move order into it.
+          Positions are recognised however they are reached, so transpositions land on the same theory.
         </p>
       </div>
     </div>

@@ -75,6 +75,7 @@ class Course:
     root_fen: str
     line: Line | None
     description: str
+    pitch: str
     difficulty: str
     tags: list[str]
     style: dict
@@ -288,6 +289,7 @@ def _build(idx: OpeningIndex, row: OpeningCourse, notes: dict[str, str]) -> Cour
     return Course(
         id=row.id, slug=row.slug, name=row.name, side=row.side, root_ucis=row.root_uci.split(),
         root_sans=root_sans, root_fen=board.fen(), line=line, description=row.description,
+        pitch=row.pitch or row.description,
         difficulty=row.difficulty, tags=list(row.tags or []), style=dict(row.style or {}),
         position=row.position, variations=variations, lessons=lessons, lessons_source=source,
         challenges=_challenges(lessons),

@@ -4,7 +4,7 @@ export const metadata = {
   title: "Opening Training — ChessLens",
 };
 
-const MODES: Mode[] = ["learn", "practice", "arena", "streak", "variations"];
+const MODES: Mode[] = ["overview", "learn", "practice", "memory", "review", "variations", "arena", "streak"];
 
 export default async function CoursePage({
   params,
@@ -15,7 +15,7 @@ export default async function CoursePage({
 }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const mode = typeof sp.mode === "string" && MODES.includes(sp.mode as Mode) ? (sp.mode as Mode) : "learn";
+  const mode = typeof sp.mode === "string" && MODES.includes(sp.mode as Mode) ? (sp.mode as Mode) : "overview";
   return (
     <div className="min-h-full font-body text-[#E9E7E2] antialiased selection:bg-emerald-500 selection:text-white">
       <CourseTrainer key={slug} slug={slug} initialMode={mode} />
