@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ApiError } from "@/lib/bff";
 import { openingsApi, type CourseCard, type ReviewItem, type TrainingProgress } from "@/lib/openings";
-import { Icon, I, ErrorLine, Spinner, input } from "../ui";
-import { DifficultyPill, ECO_VOLUMES, MiniBoard, ProgressBar, QUICK, matchesQuick } from "./shared";
+import { Icon, I, ErrorLine, Spinner } from "../ui";
+import { DifficultyPill, ECO_VOLUMES, MiniBoard, ProgressBar, QUICK, SideBadge, StyleScales, matchesQuick } from "./shared";
 import { TagPill } from "./CourseOverview";
 import RatingBandsTable from "./RatingBands";
 
@@ -24,8 +24,9 @@ const BAND_TABS = [
 
 type Sort = "recommended" | "name" | "progress" | "easiest" | "hardest";
 const LEVEL_ORDER: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2 };
-const select =
-  "rounded-[6px] border border-[#3A3935] bg-[#1A1917] px-2.5 py-2 text-xs font-semibold text-[#E9E7E2] focus:border-[#81B64C] focus:outline-none";
+const toolbarCtl =
+  "h-11 rounded-[10px] border border-[#3A3935] bg-[#262421] text-[#E9E7E2] transition hover:border-[#4A4840] focus:border-[#81B64C] focus:outline-none";
+const select = "min-w-0 cursor-pointer px-3 text-[13px] font-semibold";
 
 export default function OpeningLibrary() {
   const [cards, setCards] = useState<CourseCard[] | null>(null);
@@ -37,6 +38,7 @@ export default function OpeningLibrary() {
   const [sort, setSort] = useState<Sort>("recommended");
   const [progress, setProgress] = useState<TrainingProgress | null>(null);
   const [due, setDue] = useState<ReviewItem[]>([]);
+  const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
     openingsApi.courses()
@@ -101,55 +103,69 @@ export default function OpeningLibrary() {
       {cards && <Dashboard progress={progress} due={due} courses={cards.length} />}
 
       {/* ----------------------------- controls ----------------------------- */}
-      <section className="flex flex-col gap-3 rounded-[12px] bg-[#262421] p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7C786F]"><Icon d={I.search} size={14} /></span>
+      <section className="flex flex-col gap-3" aria-label="Search and filter openings">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <div className="relative col-span-2 min-w-0 sm:min-w-[240px] sm:flex-1">
+            <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7C786F]"><Icon d={I.search} size={15} /></span>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search openings, ECO codes or moves…"
-              className={`${input} pl-9`} aria-label="Search openings" />
+              className={`${toolbarCtl} w-full pl-10 font-medium placeholder:text-[#7C786F]`} aria-label="Search openings" />
           </div>
-          <select value={side} onChange={(e) => setSide(e.target.value as "" | "white" | "black")} className={select} aria-label="Side">
+          <select value={side} onChange={(e) => setSide(e.target.value as "" | "white" | "black")} className={`${toolbarCtl} ${select}`} aria-label="Color">
             <option value="">White &amp; Black</option>
             <option value="white">Play as White</option>
             <option value="black">Play as Black</option>
           </select>
-          <select value={eco} onChange={(e) => setEco(e.target.value)} className={select} aria-label="ECO volume">
+          <select value={eco} onChange={(e) => setEco(e.target.value)} className={`${toolbarCtl} ${select}`} aria-label="ECO code">
             <option value="">All ECO codes</option>
             {ECO_VOLUMES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className={select} aria-label="Sort">
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className={`${toolbarCtl} ${select}`} aria-label="Sort">
             <option value="recommended">Sort: Recommended</option>
             <option value="name">Sort: Name</option>
             <option value="progress">Sort: My progress</option>
             <option value="easiest">Sort: Easiest first</option>
             <option value="hardest">Sort: Hardest first</option>
           </select>
+          <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} aria-controls="opening-quick-filters"
+            className={`${toolbarCtl} inline-flex items-center justify-center gap-2 px-4 text-[13px] font-semibold ${
+              showFilters || quick.length ? "border-[#81B64C]/60 text-[#F2F0EB]" : "text-[#D9D6CF] hover:text-[#F2F0EB]"}`}>
+            <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
+              <path d="M4 6h16M7 12h10M10 18h4" />
+            </svg>
+            Filters
+            {quick.length > 0 && (
+              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#81B64C] px-1.5 text-[10.5px] font-extrabold text-[#141311]">{quick.length}</span>
+            )}
+          </button>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick categories">
-          <Chip active={quick.length === 0} onClick={() => setQuick([])}>All</Chip>
-          {QUICK.map((c, i) => (
-            <span key={c.id} className="contents">
-              {i > 0 && QUICK[i - 1].group !== c.group && <span className="mx-1 h-5 w-px bg-[#3A3935]" aria-hidden="true" />}
-              <Chip active={quick.includes(c.id)} onClick={() => toggleQuick(c.id)}>{c.label}</Chip>
-            </span>
-          ))}
-          {filtersActive && (
-            <button type="button" onClick={() => { setQuick([]); setSide(""); setEco(""); setQ(""); }}
-              className="ml-auto text-[11px] font-semibold text-[#A39F97] hover:text-[#F2F0EB]">
-              Clear filters
-            </button>
-          )}
-        </div>
+        {showFilters && (
+          <div id="opening-quick-filters" className="flex flex-wrap items-center gap-1.5 rounded-[12px] border border-[#3A3935]/70 bg-[#262421] p-3"
+            role="group" aria-label="Quick categories">
+            <Chip active={quick.length === 0} onClick={() => setQuick([])}>All</Chip>
+            {QUICK.map((c, i) => (
+              <span key={c.id} className="contents">
+                {i > 0 && QUICK[i - 1].group !== c.group && <span className="mx-1 h-5 w-px bg-[#3A3935]" aria-hidden="true" />}
+                <Chip active={quick.includes(c.id)} onClick={() => toggleQuick(c.id)}>{c.label}</Chip>
+              </span>
+            ))}
+          </div>
+        )}
+        {cards && (
+          <div className="flex items-center justify-between gap-2 text-xs text-[#A39F97]">
+            <span>{shown.length} of {cards.length} openings</span>
+            {filtersActive && (
+              <button type="button" onClick={() => { setQuick([]); setSide(""); setEco(""); setQ(""); }}
+                className="font-semibold text-[#A39F97] hover:text-[#F2F0EB]">
+                Clear filters
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* ------------------------------- grid ------------------------------- */}
       <ErrorLine message={error} />
       {!cards && !error && <div className="flex justify-center py-16"><Spinner /></div>}
-      {cards && (
-        <p className="-mb-2 text-xs text-[#A39F97]">
-          {shown.length} of {cards.length} openings
-        </p>
-      )}
       {cards && shown.length === 0 && (
         <p className="rounded-[10px] bg-[#262421] px-4 py-10 text-center text-sm text-[#A39F97]">
           No opening matches these filters.
@@ -168,7 +184,7 @@ export default function OpeningLibrary() {
               </div>
               <span className="text-[11px] text-[#7C786F]">{list.length} course{list.length === 1 ? "" : "s"}</span>
             </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {list.map((c) => <Card key={c.slug} c={c} onBookmark={() => toggleBookmark(c)} />)}
             </div>
           </section>
@@ -198,33 +214,42 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 
 function Card({ c, onBookmark }: { c: CourseCard; onBookmark: () => void }) {
   return (
-    <article className="group relative rounded-[12px] bg-[#2A2926] transition hover:bg-[#302E2A] hover:shadow-[0_4px_18px_rgba(0,0,0,0.35)]">
-      <Link href={`/openings/${c.slug}`} className="flex h-full gap-3 p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#81B64C]"
+    <article className="group relative min-w-0 rounded-[14px] border border-[#3A3935]/70 bg-[#262421] transition duration-200 hover:-translate-y-0.5 hover:border-[#81B64C]/45 hover:bg-[#2A2926] hover:shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
+      <Link href={`/openings/${c.slug}`}
+        className="flex h-full gap-3.5 rounded-[14px] p-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#81B64C] sm:gap-5 sm:p-4"
         aria-label={`${c.name}: open course`}>
-        <div className="w-[88px] flex-none">
-          <MiniBoard fen={c.fen} orientation={c.side} lastMove={c.last_move} />
+        <div className="w-[112px] flex-none self-start sm:w-[176px] lg:w-[168px] xl:w-[188px]">
+          <MiniBoard fen={c.fen} orientation={c.side} lastMove={c.last_move} className="rounded-[8px]" />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="truncate pr-8 text-[14.5px] font-extrabold text-[#F2F0EB] group-hover:text-white">{c.name}</h3>
-          <p className="line-clamp-3 text-[12px] leading-snug text-[#C9C5BC]">{c.pitch}</p>
-          <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-[10.5px] text-[#A39F97]">
-            <TagPill tag={c.tag} />
-            <span>{c.lines} line{c.lines === 1 ? "" : "s"}</span>
-            {c.eco && <span className="font-mono">{c.eco}</span>}
-            {c.difficulty === "beginner" && <DifficultyPill level={c.difficulty} />}
-            {c.in_repertoire && <span className="font-semibold text-[#9CCB6A]">· in repertoire</span>}
-          </div>
-          {c.lessons_learned > 0 && (
-            <div className="flex items-center gap-2 pt-0.5">
-              <ProgressBar pct={c.progress_pct} className="flex-1" />
-              <span className="text-[10px] text-[#7C786F]">{c.lessons_learned}/{c.lessons_total}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-1.5 pr-9">
+            <h3 className="text-[15.5px] font-extrabold leading-tight text-[#F2F0EB] group-hover:text-white sm:text-[16.5px]">{c.name}</h3>
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#A39F97]">
+              <SideBadge side={c.side} />
+              <TagPill tag={c.tag} />
+              {c.difficulty === "beginner" && <DifficultyPill level={c.difficulty} />}
+              {c.eco && <span className="font-mono font-semibold text-[#8B877E]">{c.eco}</span>}
+              {c.in_repertoire && <span className="font-semibold text-[#9CCB6A]">In repertoire</span>}
             </div>
-          )}
+          </div>
+          <p className="line-clamp-2 text-[12.5px] leading-snug text-[#B9B5AC]">{c.pitch}</p>
+          <div className="pt-0.5">
+            <StyleScales style={c.style} compact />
+          </div>
+          <div className="mt-auto flex flex-col gap-1.5 pt-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+              <span className="font-semibold text-[#D9D6CF]">
+                {c.lessons_learned}/{c.lessons_total} learned
+              </span>
+              <span className="text-[#8B877E]">{c.lines} line{c.lines === 1 ? "" : "s"}</span>
+            </div>
+            <ProgressBar pct={c.progress_pct} />
+          </div>
         </div>
       </Link>
       <button type="button" onClick={onBookmark} aria-pressed={c.bookmarked}
         aria-label={c.bookmarked ? `Remove ${c.name} bookmark` : `Bookmark ${c.name}`}
-        className={`absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full transition ${
+        className={`absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full transition ${
           c.bookmarked ? "bg-[#F7C631]/15 text-[#F7C631]" : "text-[#7C786F] hover:bg-[#3A3935] hover:text-[#F2F0EB]"}`}>
         <svg width={15} height={15} viewBox="0 0 24 24" fill={c.bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2.2} strokeLinejoin="round" aria-hidden="true">
           <path d="M6 3h12v18l-6-4-6 4z" />
