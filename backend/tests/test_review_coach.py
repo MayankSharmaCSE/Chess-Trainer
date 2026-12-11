@@ -287,7 +287,7 @@ def test_explanation_llm_success_and_cache(client: TestClient, monkeypatch):
     # Full engine context reached the provider.
     assert "FEN BEFORE:" in calls[0]["user"] and "FEN AFTER:" in calls[0]["user"]
     assert "CENTIPAWN LOSS" in calls[0]["user"] and "PRINCIPAL VARIATION" in calls[0]["user"]
-    assert calls[0]["max_tokens"] == review_coach.COACH_MAX_TOKENS
+    assert calls[0]["max_tokens"] == 4096
 
     # Cached: no second provider call.
     r2 = client.get(f"/api/games/{gid}/moves/3/explanation", headers=h)
@@ -387,12 +387,14 @@ def test_summary_llm_success_cache_and_version(client: TestClient, monkeypatch):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["source"] == "llm" and body["analysis_version"] == 1
+    assert body["sections"]["best_tactic"] == SUMMARY_REPLY["best_tactic"]
     assert len(body["sections"]["lessons"]) == 3
     # Highlights are computed server-side from the engine data, not the LLM.
     assert body["highlights"]["white_worst"]["ply"] == 3
     assert body["highlights"]["white_worst"]["san"] == "Nf3"
     assert body["highlights"]["accuracy"]["white"] is not None
     assert len(calls) == 1
+    assert calls[0]["max_tokens"] == 8192
 
     # Cached per analysis version.
     client.get(f"/api/games/{gid}/summary", headers=h)
@@ -407,6 +409,36 @@ def test_summary_llm_success_cache_and_version(client: TestClient, monkeypatch):
         db.close()
     body2 = client.get(f"/api/games/{gid}/summary", headers=h).json()
     assert body2["analysis_version"] == 2 and len(calls) == 2
+
+
+@pytest.mark.parametrize("case, tactic", [("missing", None), ("null", None), ("blank", "  "), ("number", 42)])
+def test_summary_uses_rules_for_invalid_best_tactic(client: TestClient, monkeypatch, case, tactic):
+    uid, token = _signup(client, f"coach_tactic_{case}", f"tactic_{case}@example.com")
+    gid = _seed(uid, f"tactic_{case}")
+    reply = dict(SUMMARY_REPLY)
+    if case == "missing":
+        del reply["best_tactic"]
+    else:
+        reply["best_tactic"] = tactic
+    _configure(monkeypatch, reply=reply)
+
+    response = client.get(f"/api/games/{gid}/summary", headers=_auth(token))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["source"] == "llm" and body["ai_available"] is True
+    assert body["sections"] == dict(SUMMARY_REPLY, best_tactic="No brilliant or great move was found by the engine.")
+
+
+@pytest.mark.parametrize("key", ["overall", "lessons"])
+def test_summary_rejects_other_missing_fields(client: TestClient, monkeypatch, key):
+    uid, token = _signup(client, f"coach_missing_{key}", f"missing_{key}@example.com")
+    gid = _seed(uid, f"missing_{key}")
+    reply = {field: value for field, value in SUMMARY_REPLY.items() if field not in {"best_tactic", key}}
+    _configure(monkeypatch, reply=reply)
+
+    response = client.get(f"/api/games/{gid}/summary", headers=_auth(token))
+    assert response.status_code == 200, response.text
+    assert response.json()["source"] == "rules-v1"
 
 
 def test_summary_not_configured_falls_back(client: TestClient, monkeypatch):

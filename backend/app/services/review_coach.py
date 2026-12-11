@@ -35,8 +35,8 @@ logger = logging.getLogger("chesslens.review_coach")
 PROMPT_VERSION = 2  # v2: Brilliant reasons from the detector are in the prompt
 IMPORTANT_CLASSES = {"BRILLIANT", "GREAT", "INACCURACY", "MISTAKE", "MISS", "BLUNDER"}
 NEGATIVE_CLASSES = {"INACCURACY", "MISTAKE", "MISS", "BLUNDER"}
-COACH_MAX_TOKENS = 600
-SUMMARY_MAX_TOKENS = 900
+COACH_MAX_TOKENS = 4096
+SUMMARY_MAX_TOKENS = 8192
 MAX_SECTION_LEN = 700
 
 UNAVAILABLE_MSG = "AI explanations are temporarily unavailable. Engine analysis is still available."
@@ -518,18 +518,25 @@ def get_summary(
     try:
         text, _used = coaching.complete(SUMMARY_SYSTEM, _summary_user_message(game, moves, hi), max_tokens=SUMMARY_MAX_TOKENS)
         data = _parse_json_reply(text)
-        if data is None or any(not isinstance(data.get(k), str) or not data[k].strip() for k in SUMMARY_KEYS):
+        if data is None:
             raise ValueError("reply is not the required JSON object")
+        sections = {}
+        for key in SUMMARY_KEYS:
+            value = data.get(key)
+            if isinstance(value, str) and value.strip():
+                sections[key] = value.strip()
+            elif key != "best_tactic":
+                raise ValueError("reply is not the required JSON object")
         lessons = data.get("lessons")
         if not isinstance(lessons, list) or not all(isinstance(x, str) and x.strip() for x in lessons):
             raise ValueError("lessons must be a list of strings")
-        sections = {k: data[k].strip() for k in SUMMARY_KEYS}
         sections["lessons"] = [x.strip() for x in lessons[:3]]
         while len(sections["lessons"]) < 3:
             sections["lessons"].append(LESSONS["BEST"])
         bad = _hallucinated(" ".join(str(v) for v in sections.values()), legal)
         if bad:
             raise ValueError(f"names moves outside the evidence: {bad[:3]}")
+        sections.setdefault("best_tactic", rules["best_tactic"])
         if cached is None:
             cached = GameSummary(game_id=game.id, user_id=game.user_id)
             db.add(cached)
